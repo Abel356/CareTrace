@@ -1,3 +1,4 @@
+import argparse
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -210,3 +211,20 @@ def assess_surveillance_policy(
             supporting_passages=supporting,
         ),
     )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Compare a synthetic policy with one verified IPAC citation offline"
+    )
+    parser.add_argument("--as-of", type=date.fromisoformat, required=True)
+    parser.add_argument(
+        "--example", type=PolicyExample, choices=list(PolicyExample), required=True
+    )
+    args = parser.parse_args()
+    result = assess_surveillance_policy(load_policy_example(args.example), args.as_of)
+    print(result.model_dump_json(indent=2))
+
+
+if __name__ == "__main__":
+    main()
