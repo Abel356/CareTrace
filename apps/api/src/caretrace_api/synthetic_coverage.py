@@ -54,6 +54,24 @@ class SyntheticPolicy:
     text: str
     excerpts: tuple[PolicyExcerpt, ...]
 
+    def validate_excerpts(self) -> None:
+        if self.document.classification is not PolicyClassification.SYNTHETIC:
+            raise ValueError("offline coverage requires a synthetic policy")
+        if (
+            sha256(self.text.encode("utf-8")).hexdigest()
+            != self.document.original_sha256
+        ):
+            raise ValueError("policy text does not match the version checksum")
+        excerpt_ids = {excerpt.id for excerpt in self.excerpts}
+        if not excerpt_ids or len(excerpt_ids) != len(self.excerpts):
+            raise ValueError("policy must supply nonempty excerpts with unique IDs")
+        if any(
+            not excerpt.matches(self.document, self.text) for excerpt in self.excerpts
+        ):
+            raise ValueError(
+                "each excerpt must match its tenant, policy version and text"
+            )
+
 
 def load_policy_example(example: PolicyExample) -> SyntheticPolicy:
     text = f"{_TRAINING_PASSAGE}\n\n{_EXAMPLE_PASSAGES[example]}"
