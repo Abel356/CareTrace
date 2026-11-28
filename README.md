@@ -69,6 +69,23 @@ Uncovered dates, overlapping coverage for the requested date, unmatched queries,
 and unavailable or invalid snapshots return `insufficient_evidence`. The route is
 disabled in production.
 
+Run the offline synthetic policy comparison from the repository root after setup.
+
+```sh
+uv run --locked --offline python -m caretrace_api.synthetic_coverage --as-of 2025-07-01 --example direct
+```
+
+Choose `direct`, `partial`, `unrelated`, or `ambiguous` to compare one bundled
+synthetic policy with the provisional obligation for s. 102 (2) (a). The JSON
+includes the selected historical version, the exact source citation, each
+searched policy excerpt, and any supporting policy spans. Offsets are half-open
+Unicode code point ranges within the stored source section or policy text. The
+assessment timestamp is fixed demo metadata so the output is reproducible.
+
+Replace July 1 with June 30 to select v28. Dates without verified coverage
+return `insufficient_evidence`. The coverage labels describe synthetic document
+evidence for human review. The command takes a fixture name and a date.
+
 See `.env.example` for the request-size limit and explicit host and browser-origin
 allowlists. Production requires an explicit host list and HTTPS origins. Error responses
 carry a server-generated request ID, which also appears in the structured request log.
