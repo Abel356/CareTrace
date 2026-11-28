@@ -1,5 +1,7 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from uuid import uuid5
 
 import pytest
 from caretrace_api.public_snapshot import read_snapshot_sections
@@ -69,3 +71,31 @@ def test_assessment_reports_exact_policy_evidence(
     assert first.start == 0 and second.start == first.end + 2
     assert all(e.matches(result.policy, policy.text) for e in result.searched_excerpts)
     assert result.assessment.supporting_passages == ((second,) if has_support else ())
+
+
+@pytest.mark.parametrize("field", ["tenant_id", "policy_version_id"])
+def test_assessment_rejects_excerpts_outside_policy_scope(field: str) -> None:
+    policy = load_policy_example(PolicyExample.DIRECT)
+    training, surveillance = policy.excerpts
+    foreign = surveillance.model_copy(update={field: uuid5(surveillance.id, "foreign")})
+    assert foreign.matches_text(policy.text)
+    with pytest.raises(ValueError, match="tenant, policy version and text"):
+        assess_surveillance_policy(
+            replace(policy, excerpts=(training, foreign)), date(2025, 6, 30)
+        )
+
+
+def test_assessment_rejects_altered_policy_bytes_and_quotes() -> None:
+    policy = load_policy_example(PolicyExample.DIRECT)
+    review_date = date(2025, 7, 1)
+    with pytest.raises(ValueError, match="version checksum"):
+        assess_surveillance_policy(
+            replace(policy, text=policy.text.upper()), review_date
+        )
+
+    training, surveillance = policy.excerpts
+    altered = surveillance.model_copy(update={"quote": surveillance.quote.upper()})
+    with pytest.raises(ValueError, match="tenant, policy version and text"):
+        assess_surveillance_policy(
+            replace(policy, excerpts=(training, altered)), review_date
+        )
