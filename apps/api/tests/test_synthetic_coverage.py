@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid5
 
 import pytest
+from caretrace_api import public_ipac, synthetic_coverage
 from caretrace_api.public_snapshot import read_snapshot_sections
 from caretrace_api.synthetic_coverage import (
     PolicyExample,
@@ -99,3 +100,41 @@ def test_assessment_rejects_altered_policy_bytes_and_quotes() -> None:
         assess_surveillance_policy(
             replace(policy, excerpts=(training, altered)), review_date
         )
+
+
+@pytest.mark.parametrize("as_of", [date(2025, 6, 26), date(2025, 8, 1)])
+def test_assessment_abstains_without_an_effective_revision(as_of: date) -> None:
+    result = assess_surveillance_policy(
+        load_policy_example(PolicyExample.DIRECT), as_of
+    )
+    assert result.model_dump() == {"status": "insufficient_evidence"}
+
+
+def test_assessment_abstains_without_a_verifiable_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(public_ipac, "_SNAPSHOTS", (_CORPUS / "v28", tmp_path))
+    result = assess_surveillance_policy(
+        load_policy_example(PolicyExample.DIRECT), date(2025, 6, 30)
+    )
+    assert result.status == "insufficient_evidence"
+
+
+def test_assessment_abstains_when_the_verified_wording_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    review_date = date(2025, 7, 1)
+    public = public_ipac.lookup("surveillance", review_date)
+    assert public.status == "matched"
+    (passage,) = public.passages
+    changed = passage.span.model_copy(
+        update={"quote": passage.span.quote.replace("shall", "could")}
+    )
+    revised = public.model_copy(
+        update={"passages": (passage.model_copy(update={"span": changed}),)}
+    )
+    monkeypatch.setattr(synthetic_coverage, "lookup", lambda query, as_of: revised)
+    result = assess_surveillance_policy(
+        load_policy_example(PolicyExample.DIRECT), review_date
+    )
+    assert result.status == "insufficient_evidence"
