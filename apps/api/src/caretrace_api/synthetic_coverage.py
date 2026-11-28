@@ -3,9 +3,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from hashlib import sha256
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from caretrace_contracts.assessment import (
+    CoverageAssessment,
+    CoverageLabel,
     ObligationCandidate,
     PolicyClassification,
     PolicyDocument,
@@ -14,6 +17,7 @@ from caretrace_contracts.assessment import (
 from caretrace_contracts.common import Contract, SourceUrl
 from caretrace_contracts.sources import CitationSpan, SourceDocument, SourceVersion
 
+from caretrace_api.citation_lookup import InsufficientEvidence
 from caretrace_api.public_ipac import lookup
 
 _SUBSECTION = "s. 102 (2)"
@@ -143,5 +147,66 @@ def resolve_surveillance_obligation(as_of: date) -> SurveillanceObligation | Non
                 "or disease of public health significance"
             ),
             effective_date=source.version.effective_from,
+        ),
+    )
+
+
+class SyntheticCoverageResult(Contract):
+    status: Literal["assessed"] = "assessed"
+    source: SurveillanceObligation
+    policy: PolicyDocument
+    searched_excerpts: tuple[PolicyExcerpt, ...]
+    assessment: CoverageAssessment
+
+
+def _assess_passages(
+    excerpts: tuple[PolicyExcerpt, ...],
+) -> tuple[CoverageLabel, tuple[PolicyExcerpt, ...]]:
+    relevant = tuple(
+        excerpt
+        for excerpt in excerpts
+        if excerpt.quote not in {_TRAINING_PASSAGE, _INVENTORY_PASSAGE}
+    )
+    if not relevant:
+        return CoverageLabel.NO_SUPPORT, ()
+    if any(
+        excerpt.quote not in {_DIRECT_SUPPORT, _PARTIAL_SUPPORT} for excerpt in relevant
+    ):
+        return CoverageLabel.NEEDS_REVIEW, ()
+    complete = tuple(
+        excerpt for excerpt in relevant if excerpt.quote == _DIRECT_SUPPORT
+    )
+    if complete:
+        return CoverageLabel.ADDRESSED, complete
+    return CoverageLabel.PARTIAL, relevant
+
+
+def assess_surveillance_policy(
+    policy: SyntheticPolicy, as_of: date
+) -> SyntheticCoverageResult | InsufficientEvidence:
+    policy.validate_excerpts()
+    source = resolve_surveillance_obligation(as_of)
+    if source is None:
+        return InsufficientEvidence(status="insufficient_evidence")
+
+    label, supporting = _assess_passages(policy.excerpts)
+    document = policy.document
+    obligation_id = source.obligation.obligation_id
+    return SyntheticCoverageResult(
+        source=source,
+        policy=document,
+        searched_excerpts=policy.excerpts,
+        assessment=CoverageAssessment(
+            id=uuid5(
+                document.version_id, f"{document.tenant_id}/{obligation_id}/{as_of}"
+            ),
+            tenant_id=document.tenant_id,
+            obligation_id=obligation_id,
+            policy_version_id=document.version_id,
+            as_of=as_of,
+            assessed_at=_DEMO_TIME,
+            label=label,
+            searched_excerpt_ids=tuple(excerpt.id for excerpt in policy.excerpts),
+            supporting_passages=supporting,
         ),
     )
