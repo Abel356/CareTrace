@@ -1,5 +1,38 @@
 # Progress
 
+## November 28, 2026
+
+- Shipped an offline CLI that compares one of four bundled synthetic policy
+  versions with a provisional obligation for O. Reg. 246/22, s. 102 (2) (a).
+  It verifies the historical snapshot for the review date and reports source
+  provenance, the exact introductory language and clause (a), every searched
+  policy excerpt, and any supporting span. Policy versions and excerpts have
+  stable IDs. The result uses a fixed demo timestamp for reproducibility.
+  [Ontario e-Laws v28](https://www.ontario.ca/laws/regulation/220246/v28#BK129)
+  [Ontario e-Laws v29](https://www.ontario.ca/laws/regulation/220246/v29#BK129)
+- Both snapshot verifiers passed, and fresh Ontario e-Laws downloads reproduced
+  the retained historical notices and paragraphs byte for byte. Thirteen focused
+  tests verified exact citations at the changeover, all four coverage labels,
+  stable results, tenant and version rejection, altered policy text and quotes,
+  and abstention for missing evidence, changed clause wording, or uncovered dates.
+  Eleven CLI checks ran all four examples on June 30 and July 1, checked both
+  uncovered dates, and confirmed reproducible JSON output.
+- Locally, 120 Python and 14 web tests passed. Windows blocked the PostgreSQL
+  driver's native library in seven existing tests, and the live PostgreSQL test
+  was skipped locally. Ruff, mypy, ESLint, Prettier, both builds, the tracked-file
+  secret scans, and OpenAPI drift detection passed. The Windows Git hook launcher
+  was blocked, so the applicable checks ran directly before each checkpoint.
+  GitHub Actions passed all 128 Python tests with PostgreSQL and pgvector and
+  all 14 web tests. The existing TestClient deprecation warning remains.
+  [GitHub Actions run for the final code checkpoint](https://github.com/Abel356/CareTrace/actions/runs/46178011223)
+
+### Checkpoints
+
+Eleven commits cover obligation resolution and citation verification, fixture
+versions, policy validation, comparison and CLI behavior, evidence and
+abstention regressions, usage documentation, and this handoff. The single-clause
+offline task supported eleven coherent checkpoints.
+
 ## November 27, 2026
 
 - Retained O. Reg. 246/22 v29, s. 102 (2), alongside subsection (3). A fresh

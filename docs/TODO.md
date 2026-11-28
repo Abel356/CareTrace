@@ -1,16 +1,14 @@
-# November 28, 2026
+# November 29, 2026
 
-## Compare a synthetic surveillance policy with one verified citation
+## Expose the synthetic surveillance comparison through a local API
 
-Build one offline, deterministic policy coverage example for subsection
-102 (2) (a) of the verified Ontario e-Laws snapshot selected by review date.
-Use a provisional obligation tied to that citation and synthetic policy
-excerpts with stable IDs and exact spans. Reuse the existing obligation,
-policy excerpt, and coverage contracts. Show the selected source version,
-the text searched, and any supporting policy span in the result.
+Add an opt-in, read-only development and test route for the offline
+surveillance comparison. Accept a review date and one of the four bundled
+example names. Reuse the existing comparison and return the same provisional
+assessment, exact source and policy citations, or `insufficient_evidence`.
+Keep the route disabled in production and limit input to the date and example.
 
-Verify a directly supporting passage, a partial passage, an unrelated
-passage, and an ambiguous passage that needs review. Require explicit
-abstention when the selected date has no verified source. Exercise a
-cross-tenant or policy-version mismatch, then run the focused tests, full
-Python checks, and contract drift check.
+Verify CLI and HTTP results agree for all four examples across the June 30 to
+July 1 revision boundary. Test uncovered dates, invalid input, and the opt-in
+and production gates. Regenerate the TypeScript contract in an isolated
+commit, then run API tests and contract drift detection.
