@@ -3,8 +3,13 @@ from pathlib import Path
 
 import pytest
 from caretrace_api.public_snapshot import read_snapshot_sections
-from caretrace_api.synthetic_coverage import resolve_surveillance_obligation
-from caretrace_contracts.assessment import ObligationReviewStatus
+from caretrace_api.synthetic_coverage import (
+    PolicyExample,
+    assess_surveillance_policy,
+    load_policy_example,
+    resolve_surveillance_obligation,
+)
+from caretrace_contracts.assessment import CoverageLabel, ObligationReviewStatus
 
 _CORPUS = Path(__file__).resolve().parents[3] / "corpus/ontario/220246"
 
@@ -31,3 +36,36 @@ def test_provisional_obligation_cites_exact_clause(as_of: date, version: str) ->
     assert obligation.source.start == len("(2) ")
     assert obligation.source.end == section.index("\n(b)")
     assert obligation.source.matches_text(section)
+
+
+@pytest.mark.parametrize(
+    ("example", "label", "has_support"),
+    [
+        (PolicyExample.DIRECT, CoverageLabel.ADDRESSED, True),
+        (PolicyExample.PARTIAL, CoverageLabel.PARTIAL, True),
+        (PolicyExample.UNRELATED, CoverageLabel.NO_SUPPORT, False),
+        (PolicyExample.AMBIGUOUS, CoverageLabel.NEEDS_REVIEW, False),
+    ],
+)
+def test_assessment_reports_exact_policy_evidence(
+    example: PolicyExample, label: CoverageLabel, has_support: bool
+) -> None:
+    policy = load_policy_example(example)
+    review_date = date(2025, 7, 1)
+    result = assess_surveillance_policy(policy, review_date)
+    assert result.status == "assessed"
+    assert result == assess_surveillance_policy(
+        load_policy_example(example), review_date
+    )
+    assert result.assessment.label is label
+    assert result.assessment.obligation_id == result.source.obligation.obligation_id
+    assert result.assessment.tenant_id == result.policy.tenant_id
+    assert result.assessment.policy_version_id == result.policy.version_id
+    assert result.assessment.searched_excerpt_ids == tuple(
+        excerpt.id for excerpt in result.searched_excerpts
+    )
+    first, second = result.searched_excerpts
+    assert f"{first.quote}\n\n{second.quote}" == policy.text
+    assert first.start == 0 and second.start == first.end + 2
+    assert all(e.matches(result.policy, policy.text) for e in result.searched_excerpts)
+    assert result.assessment.supporting_passages == ((second,) if has_support else ())
