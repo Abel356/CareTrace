@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/synthetic/ipac/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare a bundled synthetic policy with verified IPAC evidence */
+        get: operations["synthetic_ipac_coverage_api_v1_synthetic_ipac_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/livez": {
         parameters: {
             query?: never;
@@ -148,6 +165,56 @@ export interface components {
             locator: components["schemas"]["Label"];
             span: components["schemas"]["CitationSpan"];
         };
+        /** CoverageAssessment */
+        CoverageAssessment: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Assessed At
+             * Format: date-time
+             */
+            assessed_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            label: components["schemas"]["CoverageLabel"];
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            /**
+             * Policy Version Id
+             * Format: uuid
+             */
+            policy_version_id: string;
+            /**
+             * Searched Excerpt Ids
+             * @default []
+             */
+            searched_excerpt_ids: string[];
+            /**
+             * Supporting Passages
+             * @default []
+             */
+            supporting_passages: components["schemas"]["PolicyExcerpt"][];
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+        };
+        CoverageComparison: components["schemas"]["SyntheticCoverageResult"] | components["schemas"]["InsufficientEvidence"];
+        /**
+         * CoverageLabel
+         * @enum {string}
+         */
+        CoverageLabel: "addressed in document" | "partially addressed" | "no supporting passage found" | "needs review";
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -184,6 +251,107 @@ export interface components {
              */
             status: "alive";
         };
+        /** ObligationCandidate */
+        ObligationCandidate: {
+            action: components["schemas"]["Label"];
+            actor: components["schemas"]["Label"];
+            condition?: components["schemas"]["Label"] | null;
+            /** Effective Date */
+            effective_date?: string | null;
+            frequency?: components["schemas"]["Label"] | null;
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            review?: components["schemas"]["ReviewRecord"] | null;
+            /** @default provisional */
+            review_status: components["schemas"]["ObligationReviewStatus"];
+            source: components["schemas"]["CitationSpan"];
+        };
+        /**
+         * ObligationReviewStatus
+         * @enum {string}
+         */
+        ObligationReviewStatus: "provisional" | "reviewed" | "rejected";
+        /** PolicyAttestation */
+        PolicyAttestation: {
+            /**
+             * Attested At
+             * Format: date-time
+             */
+            attested_at: string;
+            /**
+             * Attested By
+             * Format: uuid
+             */
+            attested_by: string;
+            authorization_reference: components["schemas"]["Label"];
+            /** De Identification Confirmed */
+            de_identification_confirmed: boolean;
+        };
+        /**
+         * PolicyClassification
+         * @enum {string}
+         */
+        PolicyClassification: "synthetic" | "authorized_de_identified";
+        /** PolicyDocument */
+        PolicyDocument: {
+            attestation?: components["schemas"]["PolicyAttestation"] | null;
+            classification: components["schemas"]["PolicyClassification"];
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            original_sha256: components["schemas"]["Sha256"];
+            /**
+             * Registered At
+             * Format: date-time
+             */
+            registered_at: string;
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+            title: components["schemas"]["Label"];
+            version: components["schemas"]["Label"];
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * PolicyExample
+         * @enum {string}
+         */
+        PolicyExample: "direct" | "partial" | "unrelated" | "ambiguous";
+        /** PolicyExcerpt */
+        PolicyExcerpt: {
+            /** End */
+            end: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Policy Version Id
+             * Format: uuid
+             */
+            policy_version_id: string;
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+        };
         PublicCitationLookup: components["schemas"]["PublicCitationMatch"] | components["schemas"]["InsufficientEvidence"];
         /** PublicCitationMatch */
         PublicCitationMatch: {
@@ -210,6 +378,20 @@ export interface components {
              * @enum {string}
              */
             status: "ready" | "unavailable";
+        };
+        /** ReviewRecord */
+        ReviewRecord: {
+            reason: components["schemas"]["Label"];
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
         };
         Sha256: string;
         /** SourceDocument */
@@ -255,6 +437,28 @@ export interface components {
             retrieved_at: string;
             version: components["schemas"]["Label"];
             version_url: components["schemas"]["SourceUrl"];
+        };
+        /** SurveillanceObligation */
+        SurveillanceObligation: {
+            citation_url: components["schemas"]["SourceUrl"];
+            document: components["schemas"]["SourceDocument"];
+            /** Locator */
+            locator: string;
+            obligation: components["schemas"]["ObligationCandidate"];
+            version: components["schemas"]["SourceVersion"];
+        };
+        /** SyntheticCoverageResult */
+        SyntheticCoverageResult: {
+            assessment: components["schemas"]["CoverageAssessment"];
+            policy: components["schemas"]["PolicyDocument"];
+            /** Searched Excerpts */
+            searched_excerpts: components["schemas"]["PolicyExcerpt"][];
+            source: components["schemas"]["SurveillanceObligation"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "assessed";
         };
     };
     responses: never;
@@ -336,6 +540,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CitationLookup"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    synthetic_ipac_coverage_api_v1_synthetic_ipac_coverage_get: {
+        parameters: {
+            query: {
+                as_of: string;
+                example: components["schemas"]["PolicyExample"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageComparison"];
                 };
             };
             /** @description Unprocessable Content */
