@@ -11,6 +11,7 @@ def export_openapi(destination: Path) -> None:
         environment="test",
         enable_synthetic_ipac=True,
         enable_public_ipac=True,
+        enable_synthetic_coverage=True,
         allowed_hosts=("localhost",),
         allowed_origins=(),
         max_request_bytes=1_048_576,

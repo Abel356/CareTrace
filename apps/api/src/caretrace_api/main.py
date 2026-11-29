@@ -126,5 +126,13 @@ def create_app(
         ) -> PublicCitationLookup:
             return lookup_public_ipac(q, as_of)
 
+    if settings.enable_synthetic_coverage and settings.environment in {
+        "development",
+        "test",
+    }:
+        from caretrace_api.synthetic_coverage_routes import router as coverage_router
+
+        router.include_router(coverage_router)
+
     app.include_router(router)
     return app
