@@ -86,6 +86,18 @@ Replace July 1 with June 30 to select v28. Dates without verified coverage
 return `insufficient_evidence`. The coverage labels describe synthetic document
 evidence for human review. The command takes a fixture name and a date.
 
+Set `CARETRACE_ENABLE_SYNTHETIC_COVERAGE=true` before starting the API in
+development or test to run the same comparison over HTTP.
+
+```sh
+curl 'http://127.0.0.1:8000/api/v1/synthetic/ipac/coverage?as_of=2025-07-01&example=direct'
+```
+
+The endpoint accepts one `YYYY-MM-DD` date and one of the four bundled example
+names. It returns the CLI's JSON, including `insufficient_evidence` for dates
+outside verified coverage, and returns HTTP 422 for invalid query parameters.
+Production leaves the route disabled even if the flag is set.
+
 See `.env.example` for the request-size limit and explicit host and browser-origin
 allowlists. Production requires an explicit host list and HTTPS origins. Error responses
 carry a server-generated request ID, which also appears in the structured request log.
