@@ -3,6 +3,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from caretrace_api import public_ipac
@@ -10,6 +11,7 @@ from caretrace_api.main import create_app
 from caretrace_api.settings import Settings
 from caretrace_api.synthetic_coverage import PolicyExample
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 PATH = "/api/v1/synthetic/ipac/coverage"
 
@@ -92,3 +94,40 @@ def test_coverage_rejects_unsupported_query_inputs(
         "error": {"code": "invalid_request", "message": "Request validation failed"},
         "request_id": response.headers["X-Request-ID"],
     }
+
+
+@pytest.mark.parametrize("environment", ["development", "test"])
+@pytest.mark.parametrize("enabled", [False, True])
+def test_coverage_requires_local_opt_in(
+    environment: Literal["development", "test"],
+    enabled: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    flag = "CARETRACE_ENABLE_SYNTHETIC_COVERAGE"
+    monkeypatch.delenv(flag, raising=False)
+    if enabled:
+        monkeypatch.setenv(flag, "true")
+    settings = Settings(environment=environment, enable_public_ipac=True)
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        response = client.get(PATH, params={"example": "direct", "as_of": "2025-06-30"})
+        assert response.status_code == (200 if enabled else 404)
+
+
+def test_coverage_is_excluded_from_production() -> None:
+    settings = Settings(
+        environment="production",
+        allowed_hosts=("localhost",),
+        database_url=SecretStr("postgresql+psycopg://db.example.test/caretrace"),
+        enable_synthetic_coverage=True,
+    )
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        response = client.get(PATH, params={"example": "direct", "as_of": "2025-06-30"})
+        assert response.status_code == 404
+
+
+def test_coverage_is_read_only(client: TestClient) -> None:
+    response = client.post(PATH, params={"example": "direct", "as_of": "2025-06-30"})
+    assert response.status_code == 405
+    assert response.headers["Allow"] == "GET"
