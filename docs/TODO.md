@@ -1,14 +1,15 @@
-# November 29, 2026
+# November 30, 2026
 
-## Expose the synthetic surveillance comparison through a local API
+## Display the synthetic surveillance comparison in the local web UI
 
-Add an opt-in, read-only development and test route for the offline
-surveillance comparison. Accept a review date and one of the four bundled
-example names. Reuse the existing comparison and return the same provisional
-assessment, exact source and policy citations, or `insufficient_evidence`.
-Keep the route disabled in production and limit input to the date and example.
+Add an opt-in development and test panel that calls the coverage API through
+the existing server-side API origin and generated contract. Let the reviewer
+select one bundled example and one review date. Show the provisional coverage
+label, exact source quote and historical link, searched policy passages, and
+any supporting excerpt. Render insufficient-evidence and unavailable states
+and exclude the panel from production.
 
-Verify CLI and HTTP results agree for all four examples across the June 30 to
-July 1 revision boundary. Test uncovered dates, invalid input, and the opt-in
-and production gates. Regenerate the TypeScript contract in an isolated
-commit, then run API tests and contract drift detection.
+Verify all four labels and both revision links with component tests and live
+loopback requests. Cover an uncovered date, API unavailability, keyboard
+navigation, and production exclusion. Run the web checks and contract drift
+detection.

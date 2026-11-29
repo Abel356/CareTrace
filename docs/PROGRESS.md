@@ -1,5 +1,35 @@
 # Progress
 
+## November 29, 2026
+
+- Shipped `GET /api/v1/synthetic/ipac/coverage` for development and test behind
+  `CARETRACE_ENABLE_SYNTHETIC_COVERAGE`. The route accepts one calendar date and
+  one bundled example name. It returns the CLI's provisional assessment with
+  exact source and policy spans, or `insufficient_evidence`. Production excludes
+  the route even with the flag enabled. The generated TypeScript contract was
+  committed separately and published with the route as one checkpoint so the
+  published tip passed OpenAPI drift detection.
+- Twenty-six endpoint regressions verify all four examples on June 30 and July 1,
+  abstention for uncovered dates and unavailable evidence, input rejection,
+  local opt-in, production exclusion, and read-only behavior. Ten live loopback
+  requests also matched CLI JSON, including both uncovered dates. Both retained
+  snapshot verifiers passed.
+- Local verification passed 153 Python tests and 14 web tests, lint, type checks,
+  both builds, private-key and secret scans, and OpenAPI drift detection. The
+  live PostgreSQL case was skipped locally. Tests requiring Windows loopback and
+  the Next.js build passed outside the sandbox after local restrictions blocked
+  them. Git's Windows hook launcher was blocked, so staged checks ran directly.
+  The existing TestClient deprecation warning remains. GitHub Actions passed all
+  154 Python tests with PostgreSQL and pgvector and all 14 web tests.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/46296222398)
+
+### Checkpoints
+
+Nine commits cover the shared comparison, gated route, generated contract,
+parity, abstention, input validation, environment and method gates, usage, and
+this handoff. The single read-only endpoint supported nine coherent commits.
+The November 30 task is to render the synthetic comparison in the local web UI.
+
 ## November 28, 2026
 
 - Shipped an offline CLI that compares one of four bundled synthetic policy
