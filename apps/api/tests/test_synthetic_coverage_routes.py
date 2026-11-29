@@ -2,8 +2,10 @@ import json
 import subprocess
 import sys
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+from caretrace_api import public_ipac
 from caretrace_api.main import create_app
 from caretrace_api.settings import Settings
 from caretrace_api.synthetic_coverage import PolicyExample
@@ -49,3 +51,19 @@ def test_coverage_matches_cli_at_revision_changeover(
     assert body == json.loads(cli.stdout)
     assert body["status"] == "assessed"
     assert body["source"]["version"]["version"] == revision
+
+
+@pytest.mark.parametrize("as_of", ["2025-06-26", "2025-08-01"])
+def test_coverage_abstains_on_uncovered_dates(client: TestClient, as_of: str) -> None:
+    response = client.get(PATH, params={"example": "direct", "as_of": as_of})
+    assert response.status_code == 200
+    assert response.json() == {"status": "insufficient_evidence"}
+
+
+def test_coverage_abstains_when_snapshot_verification_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(public_ipac, "_SNAPSHOTS", (tmp_path,))
+    response = client.get(PATH, params={"example": "direct", "as_of": "2025-06-30"})
+    assert response.status_code == 200
+    assert response.json() == {"status": "insufficient_evidence"}
