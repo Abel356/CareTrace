@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from hashlib import sha256
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from caretrace_contracts.assessment import (
@@ -17,6 +17,7 @@ from caretrace_contracts.assessment import (
 )
 from caretrace_contracts.common import Contract, SourceUrl
 from caretrace_contracts.sources import CitationSpan, SourceDocument, SourceVersion
+from pydantic import Field
 
 from caretrace_api.citation_lookup import InsufficientEvidence
 from caretrace_api.public_ipac import lookup
@@ -160,6 +161,11 @@ class SyntheticCoverageResult(Contract):
     assessment: CoverageAssessment
 
 
+type CoverageComparison = Annotated[
+    SyntheticCoverageResult | InsufficientEvidence, Field(discriminator="status")
+]
+
+
 def _assess_passages(
     excerpts: tuple[PolicyExcerpt, ...],
 ) -> tuple[CoverageLabel, tuple[PolicyExcerpt, ...]]:
@@ -213,6 +219,10 @@ def assess_surveillance_policy(
     )
 
 
+def compare_policy_example(example: PolicyExample, as_of: date) -> CoverageComparison:
+    return assess_surveillance_policy(load_policy_example(example), as_of)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Compare a synthetic policy with one verified IPAC citation offline"
@@ -222,7 +232,7 @@ def main() -> None:
         "--example", type=PolicyExample, choices=list(PolicyExample), required=True
     )
     args = parser.parse_args()
-    result = assess_surveillance_policy(load_policy_example(args.example), args.as_of)
+    result = compare_policy_example(args.example, args.as_of)
     print(result.model_dump_json(indent=2))
 
 
