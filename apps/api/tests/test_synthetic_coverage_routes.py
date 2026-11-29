@@ -67,3 +67,28 @@ def test_coverage_abstains_when_snapshot_verification_fails(
     response = client.get(PATH, params={"example": "direct", "as_of": "2025-06-30"})
     assert response.status_code == 200
     assert response.json() == {"status": "insufficient_evidence"}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "as_of=2025-06-30",
+        "example=direct",
+        "as_of=2025-06-30&example=unlisted",
+        "as_of=2025-02-29&example=direct",
+        "as_of=0&example=direct",
+        "as_of=2025-06-30T00:00:00Z&example=direct",
+        "as_of=2025-06-30&example=direct&policy_text=synthetic-only",
+        "as_of=2025-06-30&example=direct&example=partial",
+        "as_of=2025-06-30&example=direct&as_of=2025-07-01",
+    ],
+)
+def test_coverage_rejects_unsupported_query_inputs(
+    client: TestClient, query: str
+) -> None:
+    response = client.get(f"{PATH}?{query}")
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {"code": "invalid_request", "message": "Request validation failed"},
+        "request_id": response.headers["X-Request-ID"],
+    }
