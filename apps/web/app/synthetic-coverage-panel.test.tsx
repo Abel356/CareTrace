@@ -12,6 +12,26 @@ afterEach(() => {
 });
 
 it.each([
+  { coverage_example: "direct" },
+  { coverage_example: "constructor", coverage_as_of: "2025-07-01" },
+  { coverage_example: ["direct", "direct"], coverage_as_of: "2025-07-01" },
+  { coverage_example: "direct", coverage_as_of: ["2025-07-01", "2025-07-01"] },
+  { coverage_example: "direct", coverage_as_of: "2025-02-29" },
+  { coverage_example: "direct", coverage_as_of: "0000-07-01" },
+  { coverage_example: "direct", coverage_as_of: "2025-7-1" },
+])("blocks incomplete, repeated, or invalid form input %j", async (query) => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    await SyntheticCoveragePanel({ searchParams: Promise.resolve(query) }),
+  );
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Choose a bundled policy example/,
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it.each([
   [
     "uncovered date",
     () => Response.json({ status: "insufficient_evidence" }),
