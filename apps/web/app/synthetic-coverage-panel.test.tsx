@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import axe from "axe-core";
 import { afterEach, expect, it, vi } from "vitest";
 import v28 from "../../../corpus/ontario/220246/v28/manifest.json";
 import v29 from "../../../corpus/ontario/220246/v29/manifest.json";
@@ -9,6 +10,40 @@ afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it("starts with labelled native controls and no assessment request", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const { container } = render(
+    await SyntheticCoveragePanel({ searchParams: Promise.resolve({}) }),
+  );
+  const example = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Policy example",
+  });
+  const date = screen.getByLabelText<HTMLInputElement>("Review date");
+  const submit = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Compare policy",
+  });
+  expect(example.required && date.required).toBe(true);
+  expect(date.type).toBe("date");
+  expect([...example.options].map(({ value }) => value)).toEqual([
+    "",
+    "direct",
+    "partial",
+    "unrelated",
+    "ambiguous",
+  ]);
+  expect(example.form).toBe(date.form);
+  expect(example.form).toBe(submit.form);
+  expect(submit.form?.getAttribute("action")).toBe("/#synthetic-coverage");
+  expect(submit.form?.method).toBe("get");
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).toBeNull();
+  const result = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(result.violations.map(({ id }) => id)).toEqual([]);
 });
 
 it.each([
