@@ -1,18 +1,9 @@
+import { isCalendarDate } from "../lib/calendar-date";
 import { getPublicCitation } from "../lib/public-ipac";
 import { PublicIpacResult } from "./public-ipac-result";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const maxQueryLength = 200;
-
-function isDate(value: string): boolean {
-  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith("0000")) {
-    return false;
-  }
-  const date = new Date(value);
-  return (
-    Number.isFinite(date.getTime()) && date.toISOString().startsWith(value)
-  );
-}
 
 export async function PublicIpacPanel({
   searchParams,
@@ -21,7 +12,7 @@ export async function PublicIpacPanel({
 }) {
   const { q, as_of } = await searchParams;
   const query = typeof q === "string" ? q.trim() : "";
-  const date = typeof as_of === "string" && isDate(as_of) ? as_of : "";
+  const date = typeof as_of === "string" && isCalendarDate(as_of) ? as_of : "";
   const isSubmitted = q !== undefined || as_of !== undefined;
   const isValid = query.length > 0 && query.length <= maxQueryLength && date;
   const result = isValid
