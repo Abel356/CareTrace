@@ -1,5 +1,36 @@
 # Progress
 
+## November 30, 2026
+
+- Shipped an opt-in synthetic surveillance policy comparison on the local home
+  page. The form accepts one bundled example and one review date. The web server
+  uses the generated API contract and validates the response against the selected
+  example, date, historical citation, and searched policy version. The panel shows
+  the provisional label, exact source and policy passages, and which searched
+  passages support the assessment. It distinguishes abstention and unavailable
+  states. Production excludes the panel even with the flag enabled.
+- Chrome and the loopback FastAPI and Next.js servers verified all four labels on
+  June 30 and July 1, 2025, both historical links, and exact source, searched,
+  and supporting quotes against the API. June 26 and August 1 abstained. Keyboard
+  navigation reached the form from the workspace link, selected an example, and
+  submitted successfully. A stopped API showed unavailable, and a live production
+  build with the flag enabled excluded the panel and its navigation link.
+- Local verification passed 43 web tests and 153 Python tests, lint, type checks,
+  both builds, configured secret and private-key scans, both snapshot verifiers,
+  and OpenAPI drift detection. Git's Windows hook launcher was blocked, so staged
+  checks ran directly. The local suite skipped the live PostgreSQL case and still
+  emitted the upstream TestClient deprecation warning. Hosted CI passed the web
+  and API contract job and the Python job with PostgreSQL and pgvector.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/46447143822)
+
+### Checkpoints
+
+Sixteen commits cover shared date validation, the API client, source and policy
+evidence validation, presentation, form and page integration, regression tests,
+usage, and this handoff. The single panel supported 16 coherent checkpoints.
+The December 1 task is to record one synthetic reviewer override and verify its
+audit event in a local SQLite database.
+
 ## November 29, 2026
 
 - Shipped `GET /api/v1/synthetic/ipac/coverage` for development and test behind

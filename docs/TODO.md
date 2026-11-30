@@ -1,15 +1,15 @@
-# November 30, 2026
+# December 1, 2026
 
-## Display the synthetic surveillance comparison in the local web UI
+## Record one synthetic coverage override with an audit event
 
-Add an opt-in development and test panel that calls the coverage API through
-the existing server-side API origin and generated contract. Let the reviewer
-select one bundled example and one review date. Show the provisional coverage
-label, exact source quote and historical link, searched policy passages, and
-any supporting excerpt. Render insufficient-evidence and unavailable states
-and exclude the panel from production.
+Add a local CLI workflow that records a human review decision for the bundled
+ambiguous surveillance example on July 1, 2025. Use an explicitly selected
+local SQLite database and the existing tenant-scoped review and audit store.
+Require a synthetic reviewer ID, revised coverage label, and reason. Preserve
+the original provisional assessment, exact source and policy references, the
+reviewed revision, and its audit event in one transaction.
 
-Verify all four labels and both revision links with component tests and live
-loopback requests. Cover an uncovered date, API unavailability, keyboard
-navigation, and production exclusion. Run the web checks and contract drift
-detection.
+Verify a durable readback showing the original and revised labels, reason,
+reviewer, decision time, and audit sequence. Exercise a rejected duplicate,
+invalid evidence, and another tenant's read attempt against SQLite. Check that
+rejected decisions leave the original assessment and audit stream intact.
