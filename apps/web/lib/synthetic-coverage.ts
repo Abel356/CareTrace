@@ -11,6 +11,13 @@ type Assessment = Extract<CoverageResponse, { status: "assessed" }>;
 
 export type SyntheticCoverage = CoverageResponse | { status: "unavailable" };
 
+export const coverageLabels = {
+  "addressed in document": "Addressed in document",
+  "partially addressed": "Partially addressed",
+  "no supporting passage found": "No supporting passage found",
+  "needs review": "Needs review",
+} satisfies Record<Assessment["assessment"]["label"], string>;
+
 function hasExactSpan({
   quote,
   start,
@@ -56,6 +63,58 @@ function hasSourceEvidence(source: Assessment["source"], asOf: string) {
   );
 }
 
+function hasPolicyEvidence(result: Assessment, query: CoverageQuery) {
+  const { assessment, policy, searched_excerpts, source } = result;
+  if (
+    policy.classification !== "synthetic" ||
+    policy.version !== query.example ||
+    typeof policy.title !== "string" ||
+    policy.title.length === 0 ||
+    typeof policy.tenant_id !== "string" ||
+    typeof policy.version_id !== "string" ||
+    assessment.as_of !== query.as_of ||
+    assessment.tenant_id !== policy.tenant_id ||
+    assessment.policy_version_id !== policy.version_id ||
+    assessment.obligation_id !== source.obligation.obligation_id ||
+    typeof assessment.label !== "string" ||
+    !Object.hasOwn(coverageLabels, assessment.label) ||
+    !Array.isArray(searched_excerpts) ||
+    searched_excerpts.length === 0 ||
+    !Array.isArray(assessment.searched_excerpt_ids) ||
+    !Array.isArray(assessment.supporting_passages)
+  ) {
+    return false;
+  }
+
+  const searched = new Map(
+    searched_excerpts.map((excerpt) => [excerpt.id, excerpt]),
+  );
+  const searchedIds = new Set(assessment.searched_excerpt_ids);
+  return (
+    searched.size === searched_excerpts.length &&
+    searchedIds.size === searched.size &&
+    searched_excerpts.every(
+      (excerpt) =>
+        typeof excerpt.id === "string" &&
+        searchedIds.has(excerpt.id) &&
+        excerpt.tenant_id === policy.tenant_id &&
+        excerpt.policy_version_id === policy.version_id &&
+        hasExactSpan(excerpt),
+    ) &&
+    assessment.supporting_passages.every((excerpt) => {
+      const original = searched.get(excerpt.id);
+      return (
+        original &&
+        original.tenant_id === excerpt.tenant_id &&
+        original.policy_version_id === excerpt.policy_version_id &&
+        original.start === excerpt.start &&
+        original.end === excerpt.end &&
+        original.quote === excerpt.quote
+      );
+    })
+  );
+}
+
 export async function getSyntheticCoverage(
   query: CoverageQuery,
 ): Promise<SyntheticCoverage> {
@@ -66,7 +125,8 @@ export async function getSyntheticCoverage(
       if (result?.status === "insufficient_evidence") return result;
       if (
         result?.status === "assessed" &&
-        hasSourceEvidence(result.source, query.as_of)
+        hasSourceEvidence(result.source, query.as_of) &&
+        hasPolicyEvidence(result, query)
       ) {
         return result;
       }
