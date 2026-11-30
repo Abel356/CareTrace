@@ -13,6 +13,12 @@ vi.mock("./service-status", async (importOriginal) => {
   };
 });
 
+vi.mock("./synthetic-coverage-panel", () => ({
+  SyntheticCoveragePanel: () => (
+    <h2>Synthetic surveillance policy comparison</h2>
+  ),
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
@@ -34,6 +40,35 @@ it("renders accessibility landmarks, source abstention, and review guidance", as
   });
   expect(report.violations.map((violation) => violation.id)).toEqual([]);
 });
+
+it.each([
+  ["development", undefined, false],
+  ["development", "true", true],
+  ["test", "true", true],
+  ["production", "true", false],
+] as const)(
+  "gates policy comparison in %s with the flag set to %s",
+  (environment, enabled, visible) => {
+    vi.stubEnv("NODE_ENV", environment);
+    vi.stubEnv("CARETRACE_ENABLE_SYNTHETIC_COVERAGE", enabled);
+    render(
+      <Home
+        searchParams={Promise.resolve({
+          coverage_example: "direct",
+          coverage_as_of: "2025-07-01",
+        })}
+      />,
+    );
+
+    const link = screen.queryByRole("link", { name: "Policy comparison" });
+    const heading = screen.queryByRole("heading", {
+      name: "Synthetic surveillance policy comparison",
+    });
+    expect(Boolean(link)).toBe(visible);
+    expect(Boolean(heading)).toBe(visible);
+    if (visible) expect(link?.getAttribute("href")).toBe("#synthetic-coverage");
+  },
+);
 
 it.each([
   ["development", "false"],
