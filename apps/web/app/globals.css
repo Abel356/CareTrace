@@ -19,7 +19,7 @@ a {
   color: inherit;
 }
 a:focus-visible,
-.citation-form :is(input, button):focus-visible {
+.citation-form :is(input, select, button):focus-visible {
   outline: 3px solid #3969c2;
   outline-offset: 5px;
 }
@@ -216,7 +216,7 @@ dt {
   flex: 1 1 13rem;
   min-width: 0;
 }
-.citation-form :is(input, button) {
+.citation-form :is(input, select, button) {
   min-height: 2.75rem;
   min-width: 0;
   padding: 0.45rem 0.75rem;
