@@ -20,8 +20,11 @@ export function SyntheticCoverageResult({
     );
   }
 
-  const { assessment, source } = result;
+  const { assessment, policy, searched_excerpts, source } = result;
   const { citation_url, document, locator, obligation, version } = source;
+  const supportingIds = new Set(
+    assessment.supporting_passages.map(({ id }) => id),
+  );
   return (
     <section
       className="citation-result"
@@ -44,6 +47,26 @@ export function SyntheticCoverageResult({
           </p>
         </figcaption>
       </figure>
+      <section
+        className="coverage-policy"
+        aria-labelledby="coverage-policy-heading"
+      >
+        <h4 id="coverage-policy-heading">Searched policy passages</h4>
+        <p>
+          {policy.title} · {policy.version} example
+        </p>
+        {searched_excerpts.map(({ id, quote }) => (
+          <figure key={id}>
+            <blockquote>{quote}</blockquote>
+            {supportingIds.has(id) ? (
+              <figcaption>Supporting policy excerpt</figcaption>
+            ) : null}
+          </figure>
+        ))}
+        {supportingIds.size === 0 ? (
+          <p>No supporting excerpt was identified.</p>
+        ) : null}
+      </section>
     </section>
   );
 }

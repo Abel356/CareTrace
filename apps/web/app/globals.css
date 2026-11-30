@@ -244,6 +244,15 @@ dt {
 .citation-result a {
   color: var(--accent);
 }
+.coverage-policy {
+  margin-top: 1.25rem;
+}
+.coverage-policy h4 {
+  margin: 0;
+}
+.coverage-policy > p:last-child {
+  margin-top: 0.8rem;
+}
 .review {
   margin-top: 1.45rem;
 }
