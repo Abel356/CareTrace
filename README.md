@@ -98,6 +98,14 @@ names. It returns the CLI's JSON, including `insufficient_evidence` for dates
 outside verified coverage, and returns HTTP 422 for invalid query parameters.
 Production leaves the route disabled even if the flag is set.
 
+To use the same comparison in the browser, set
+`CARETRACE_ENABLE_SYNTHETIC_COVERAGE=true` in `apps/web/.env.local` and restart
+the development web server. Keep the API flag enabled and open **Policy
+comparison**. Choose a bundled example and try June 30 or July 1, 2025 to
+see the exact clause, its historical link, and the searched policy passages.
+The panel distinguishes insufficient evidence from an unavailable API.
+Production leaves the panel disabled.
+
 See `.env.example` for the request-size limit and explicit host and browser-origin
 allowlists. Production requires an explicit host list and HTTPS origins. Error responses
 carry a server-generated request ID, which also appears in the structured request log.
