@@ -152,6 +152,62 @@ function assessmentResponse(
   };
 }
 
+type AssessmentFixture = ReturnType<typeof assessmentResponse>;
+const invalidEvidence: [string, (fixture: AssessmentFixture) => void][] = [
+  [
+    "external source link",
+    (fixture) => {
+      fixture.source.citation_url = "https://example.test/wrong";
+    },
+  ],
+  [
+    "mismatched historical revision",
+    (fixture) => {
+      fixture.source.version = v28.version;
+    },
+  ],
+  [
+    "truncated source quote",
+    (fixture) => {
+      fixture.source.obligation.source.quote = "Truncated";
+    },
+  ],
+  [
+    "foreign tenant excerpt",
+    (fixture) => {
+      fixture.searched_excerpts[0].tenant_id = "other-tenant";
+    },
+  ],
+  [
+    "altered supporting passage",
+    (fixture) => {
+      fixture.assessment.supporting_passages[0] = {
+        ...fixture.assessment.supporting_passages[0],
+        quote: "Different text",
+      };
+    },
+  ],
+];
+
+it.each(invalidEvidence)("withholds results with an %s", async (_, change) => {
+  const response = assessmentResponse(revisions[1], examples[0]);
+  change(response);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(response)));
+  render(
+    await SyntheticCoveragePanel({
+      searchParams: Promise.resolve({
+        coverage_example: "direct",
+        coverage_as_of: "2025-07-01",
+      }),
+    }),
+  );
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Policy comparison is unavailable/,
+  );
+  expect(screen.queryByRole("blockquote")).toBeNull();
+  expect(screen.queryByRole("link", { name: /Ontario e-Laws/ })).toBeNull();
+});
+
 it.each(
   revisions.flatMap((revision) =>
     examples.map((example) => ({
