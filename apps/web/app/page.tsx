@@ -1,14 +1,17 @@
 import { Suspense } from "react";
 import { PublicIpacPanel } from "./public-ipac-panel";
 import { ServiceStatus, StatusCard } from "./service-status";
+import { SyntheticCoveragePanel } from "./synthetic-coverage-panel";
 
 export default function Home({
   searchParams,
 }: Pick<PageProps<"/">, "searchParams">) {
+  const isLocalMode =
+    process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   const showPublicIpac =
-    (process.env.NODE_ENV === "development" ||
-      process.env.NODE_ENV === "test") &&
-    process.env.CARETRACE_ENABLE_PUBLIC_IPAC === "true";
+    isLocalMode && process.env.CARETRACE_ENABLE_PUBLIC_IPAC === "true";
+  const showSyntheticCoverage =
+    isLocalMode && process.env.CARETRACE_ENABLE_SYNTHETIC_COVERAGE === "true";
 
   return (
     <>
@@ -24,6 +27,9 @@ export default function Home({
           <nav aria-label="Workspace">
             <a href="#status">Status</a>
             {showPublicIpac ? <a href="#public-ipac">Citation lookup</a> : null}
+            {showSyntheticCoverage ? (
+              <a href="#synthetic-coverage">Policy comparison</a>
+            ) : null}
             <a href="#review">Review guidance</a>
           </nav>
         </div>
@@ -64,6 +70,11 @@ export default function Home({
         {showPublicIpac ? (
           <Suspense fallback={<p role="status">Loading citation lookup…</p>}>
             <PublicIpacPanel searchParams={searchParams} />
+          </Suspense>
+        ) : null}
+        {showSyntheticCoverage ? (
+          <Suspense fallback={<p role="status">Loading policy comparison…</p>}>
+            <SyntheticCoveragePanel searchParams={searchParams} />
           </Suspense>
         ) : null}
         <section
