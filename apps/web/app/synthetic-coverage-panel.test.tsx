@@ -11,6 +11,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each([
+  [
+    "uncovered date",
+    () => Response.json({ status: "insufficient_evidence" }),
+    /Insufficient evidence/,
+  ],
+  [
+    "disabled endpoint",
+    () => new Response(null, { status: 404 }),
+    /Policy comparison is unavailable/,
+  ],
+  [
+    "non-JSON response",
+    () => new Response("unavailable"),
+    /Policy comparison is unavailable/,
+  ],
+  [
+    "network failure",
+    () => {
+      throw new Error("API unreachable");
+    },
+    /Policy comparison is unavailable/,
+  ],
+] as const)(
+  "shows the appropriate message for a %s",
+  async (_, respond, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(respond));
+    render(
+      await SyntheticCoveragePanel({
+        searchParams: Promise.resolve({
+          coverage_example: "direct",
+          coverage_as_of: "2025-08-01",
+        }),
+      }),
+    );
+    expect(screen.getByRole("status").textContent).toMatch(message);
+    expect(screen.queryByRole("blockquote")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Provisional policy coverage" }),
+    ).toBeNull();
+  },
+);
+
 const examples = [
   ["direct", "addressed in document", "Addressed in document", true],
   ["partial", "partially addressed", "Partially addressed", true],
