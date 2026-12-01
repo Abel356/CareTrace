@@ -1,6 +1,8 @@
 from datetime import date
 from pathlib import Path
 
+from caretrace_contracts.sources import SourceSection
+
 from caretrace_api.citation_lookup import (
     CitedPassage,
     InsufficientEvidence,
@@ -8,26 +10,30 @@ from caretrace_api.citation_lookup import (
     PublicCitationMatch,
     resolve_version,
 )
-from caretrace_api.public_snapshot import verify_snapshot
+from caretrace_api.public_snapshot import SnapshotManifest, load_verified_snapshot
 
 _CORPUS = Path(__file__).resolve().parents[4] / "corpus/ontario/220246"
 _SNAPSHOTS = (_CORPUS / "v28", _CORPUS / "v29")
 
 
+def _effective_snapshot(
+    as_of: date,
+) -> tuple[SnapshotManifest, tuple[SourceSection, ...]] | None:
+    try:
+        snapshots = tuple(load_verified_snapshot(path) for path in _SNAPSHOTS)
+    except (OSError, ValueError, OverflowError):
+        return None
+
+    version = resolve_version((manifest.version for manifest, _ in snapshots), as_of)
+    return next((item for item in snapshots if item[0].version == version), None)
+
+
 def lookup(query: str, as_of: date) -> PublicCitationLookup:
     keyword = query.strip().casefold()
-    if not keyword:
+    snapshot = _effective_snapshot(as_of) if keyword else None
+    if snapshot is None:
         return InsufficientEvidence(status="insufficient_evidence")
-
-    try:
-        manifests = tuple(verify_snapshot(path) for path in _SNAPSHOTS)
-    except (OSError, ValueError, OverflowError):
-        return InsufficientEvidence(status="insufficient_evidence")
-
-    version = resolve_version((manifest.version for manifest in manifests), as_of)
-    if version is None:
-        return InsufficientEvidence(status="insufficient_evidence")
-    manifest = next(manifest for manifest in manifests if manifest.version == version)
+    manifest, _ = snapshot
 
     matches = tuple(
         passage
