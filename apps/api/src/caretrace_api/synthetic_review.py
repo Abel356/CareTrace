@@ -1,9 +1,15 @@
-from uuid import UUID, uuid4
+from collections.abc import Callable
+from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import ReviewerOverride
+from caretrace_contracts.sources import SourceSection
 
-from caretrace_api.synthetic_coverage import SyntheticCoverageResult
+from caretrace_api.source_store import SourceStore
+from caretrace_api.synthetic_coverage import (
+    SurveillanceObligation,
+    SyntheticCoverageResult,
+)
 
 
 def build_override(
@@ -26,3 +32,34 @@ def build_override(
         }
     )
     return ReviewerOverride(original=original, revised=revised, review=review)
+
+
+def _store_exact[T](
+    existing: T | None, expected: T, insert: Callable[[T], None]
+) -> None:
+    if existing is None:
+        insert(expected)
+    elif existing != expected:
+        raise ValueError(
+            f"stored {type(expected).__name__} differs from verified evidence"
+        )
+
+
+def store_verified_source(
+    store: SourceStore, source: SurveillanceObligation, section: SourceSection
+) -> UUID:
+    document, version = source.document, source.version
+    citation = source.obligation.source
+    if section.citation_url != source.citation_url or not citation.matches(section):
+        raise ValueError("review citation must match the exact verified source section")
+
+    _store_exact(store.get_document(document.id), document, store.add_document)
+    _store_exact(store.get_version(version.id), version, store.add_version)
+    _store_exact(store.get_section(section.id), section, store.add_section)
+    citation_id = uuid5(source.obligation.obligation_id, "source-citation")
+    _store_exact(
+        store.get_citation(citation_id),
+        citation,
+        lambda item: store.add_citation(citation_id, item),
+    )
+    return citation_id
