@@ -1,5 +1,7 @@
+import argparse
 from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import (
@@ -13,6 +15,8 @@ from caretrace_contracts.assessment import (
 from caretrace_contracts.common import Contract
 from caretrace_contracts.review import AuditAction, AuditEvent, ReviewerOverride
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
+from sqlalchemy.engine import URL
+from sqlalchemy.exc import SQLAlchemyError
 
 from caretrace_api.database import Database
 from caretrace_api.public_ipac import find_verified_section
@@ -247,3 +251,50 @@ def read_synthetic_override(
             policy=policy,
             searched_excerpts=tuple(excerpts),
         )
+
+
+def _open_review_database(path: Path, *, read_only: bool) -> Database:
+    path = path.expanduser().resolve()
+    if not path.is_file():
+        raise ValueError("select an existing, migrated local SQLite database file")
+    return Database(
+        URL.create(
+            "sqlite+pysqlite",
+            database=path.as_uri(),
+            query={"mode": "ro" if read_only else "rw", "uri": "true"},
+        )
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Review the bundled synthetic coverage example"
+    )
+    parser.add_argument(
+        "--database", type=Path, required=True, help="migrated local SQLite file"
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    show = commands.add_parser("show", help="read a saved review and audit event")
+    show.add_argument("--assessment-id", type=UUID, required=True)
+    args = parser.parse_args()
+
+    try:
+        database = _open_review_database(args.database, read_only=True)
+        try:
+            receipt = read_synthetic_override(database, args.assessment_id)
+        finally:
+            database.dispose()
+    except (OSError, SQLAlchemyError):
+        parser.error(
+            "could not read the selected SQLite file; check its path and migrations"
+        )
+    except ValueError as error:
+        parser.error(str(error))
+
+    if receipt is None:
+        parser.error("no saved override for this synthetic assessment")
+    print(receipt.model_dump_json(indent=2))
+
+
+if __name__ == "__main__":
+    main()
