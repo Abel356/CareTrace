@@ -10,18 +10,25 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from caretrace_api.database import Database
-from caretrace_api.review_store import coverage_assessments
+from caretrace_api.review_store import coverage_assessments, policy_versions
+from caretrace_api.source_store import source_documents
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
 from caretrace_api.synthetic_review import (
     SyntheticReviewReceipt,
     read_synthetic_override,
     record_synthetic_override,
 )
-from caretrace_api.workflow_store import WorkflowStore
+from caretrace_api.workflow_store import (
+    WorkflowStore,
+    audit_events,
+    audit_heads,
+    reviewer_overrides,
+)
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import AuditAction
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import IntegrityError
 
 
 @pytest.fixture
@@ -206,3 +213,39 @@ def test_other_tenant_cannot_read_the_saved_review_or_policy_evidence(
             for excerpt in saved.searched_excerpts
         )
         assert foreign_store.list_events() == ()
+
+
+def test_failed_audit_insert_rolls_back_the_entire_override(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_audit BEFORE INSERT ON audit_events "
+                "BEGIN SELECT RAISE(ABORT, 'test audit insert failure'); END"
+            )
+        )
+
+    with pytest.raises(IntegrityError, match="test audit insert failure"):
+        record_synthetic_override(
+            review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+        )
+
+    with review_db.engine.begin() as connection:
+        for table in (
+            source_documents,
+            policy_versions,
+            coverage_assessments,
+            reviewer_overrides,
+            audit_heads,
+            audit_events,
+        ):
+            assert connection.scalar(select(func.count()).select_from(table)) == 0
+        connection.execute(text("DROP TRIGGER reject_test_audit"))
+
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    saved = read_synthetic_override(review_db, original_id)
+    assert saved is not None
+    assert saved.audit_event.sequence == 1
