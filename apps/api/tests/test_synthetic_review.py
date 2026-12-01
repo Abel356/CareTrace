@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -9,10 +10,17 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from caretrace_api.database import Database
+from caretrace_api.review_store import coverage_assessments
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
-from caretrace_api.synthetic_review import SyntheticReviewReceipt
-from caretrace_contracts.assessment import CoverageLabel
+from caretrace_api.synthetic_review import (
+    SyntheticReviewReceipt,
+    read_synthetic_override,
+    record_synthetic_override,
+)
+from caretrace_api.workflow_store import WorkflowStore
+from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import AuditAction
+from sqlalchemy import func, select
 from sqlalchemy.engine import URL
 
 
@@ -45,6 +53,24 @@ def run_review(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
         env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         timeout=15,
         check=False,
+    )
+
+
+@pytest.fixture
+def review_db(review_file: Path) -> Iterator[Database]:
+    database = Database(URL.create("sqlite+pysqlite", database=str(review_file)))
+    try:
+        yield database
+    finally:
+        database.dispose()
+
+
+@pytest.fixture
+def reviewer_decision() -> ReviewRecord:
+    return ReviewRecord(
+        reviewer_id=uuid4(),
+        reviewed_at=datetime.now(UTC),
+        reason="Synthetic review reason.",
     )
 
 
@@ -98,3 +124,30 @@ def test_cli_reopens_the_exact_decision_audit_and_evidence(review_file: Path) ->
     assert receipt.source_document == comparison.source.document
     assert receipt.source_version == comparison.source.version
     assert receipt.source_section.citation_url == comparison.source.citation_url
+
+
+def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    saved = read_synthetic_override(review_db, original_id)
+    assert saved is not None
+    other_review = reviewer_decision.model_copy(update={"reviewer_id": uuid4()})
+
+    with pytest.raises(ValueError, match="override already exists"):
+        record_synthetic_override(
+            review_db,
+            other_review,
+            CoverageLabel.PARTIAL,
+            (saved.searched_excerpts[1].id,),
+        )
+
+    assert read_synthetic_override(review_db, original_id) == saved
+    with review_db.session() as session:
+        store = WorkflowStore(session, saved.policy.tenant_id)
+        assert store.list_events() == (saved.audit_event,)
+        assert (
+            session.scalar(select(func.count()).select_from(coverage_assessments)) == 2
+        )
