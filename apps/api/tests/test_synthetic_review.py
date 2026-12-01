@@ -1,0 +1,100 @@
+import os
+import subprocess
+import sys
+from datetime import UTC, date, datetime
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from caretrace_api.database import Database
+from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
+from caretrace_api.synthetic_review import SyntheticReviewReceipt
+from caretrace_contracts.assessment import CoverageLabel
+from caretrace_contracts.review import AuditAction
+from sqlalchemy.engine import URL
+
+
+@pytest.fixture
+def review_file(tmp_path: Path) -> Path:
+    path = tmp_path / "synthetic review.sqlite"
+    database = Database(URL.create("sqlite+pysqlite", database=str(path)))
+    migrations = Config(Path(__file__).resolve().parents[3] / "infra/alembic.ini")
+    try:
+        with database.engine.begin() as connection:
+            migrations.attributes["connection"] = connection
+            command.upgrade(migrations, "head")
+    finally:
+        database.dispose()
+    return path
+
+
+def run_review(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "caretrace_api.synthetic_review",
+            "--database",
+            str(path),
+            *args,
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        timeout=15,
+        check=False,
+    )
+
+
+def test_cli_reopens_the_exact_decision_audit_and_evidence(review_file: Path) -> None:
+    as_of = date(2025, 7, 1)
+    comparison = compare_policy_example(PolicyExample.AMBIGUOUS, as_of)
+    assert comparison.status == "assessed"
+    support = comparison.searched_excerpts[1]
+    reviewer, started = uuid4(), datetime.now(UTC)
+    reason = "The synthetic wording partially covers the obligation."
+    recorded = run_review(
+        review_file,
+        "record",
+        "--reviewer-id",
+        str(reviewer),
+        "--reason",
+        reason,
+        "--label",
+        CoverageLabel.PARTIAL,
+        "--supporting-excerpt-id",
+        str(support.id),
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    receipt = SyntheticReviewReceipt.model_validate_json(recorded.stdout)
+    saved = run_review(
+        review_file, "show", "--assessment-id", str(receipt.decision.original.id)
+    )
+    assert saved.returncode == 0, saved.stderr
+    assert SyntheticReviewReceipt.model_validate_json(saved.stdout) == receipt
+
+    decision, event = receipt.decision, receipt.audit_event
+    assert decision.original == comparison.assessment
+    assert decision.original.label is CoverageLabel.NEEDS_REVIEW
+    assert decision.revised.label is CoverageLabel.PARTIAL
+    assert decision.revised.supporting_passages == (support,)
+    assert (decision.review.reviewer_id, decision.review.reason) == (reviewer, reason)
+    assert started <= decision.review.reviewed_at <= datetime.now(UTC)
+    assert (event.action, event.sequence, event.subject_id) == (
+        AuditAction.COVERAGE_OVERRIDDEN,
+        1,
+        decision.revised.id,
+    )
+    assert (event.actor_id, event.occurred_at) == (
+        reviewer,
+        decision.review.reviewed_at,
+    )
+    assert receipt.policy == comparison.policy
+    assert receipt.searched_excerpts == comparison.searched_excerpts
+    assert receipt.obligation == comparison.source.obligation
+    assert receipt.obligation.source.matches(receipt.source_section)
+    assert receipt.source_document == comparison.source.document
+    assert receipt.source_version == comparison.source.version
+    assert receipt.source_section.citation_url == comparison.source.citation_url
