@@ -5,8 +5,12 @@ from uuid import UUID, uuid4, uuid5
 from caretrace_contracts.assessment import (
     CoverageLabel,
     ObligationCandidate,
+    PolicyClassification,
+    PolicyDocument,
+    PolicyExcerpt,
     ReviewRecord,
 )
+from caretrace_contracts.common import Contract
 from caretrace_contracts.review import AuditAction, AuditEvent, ReviewerOverride
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
 
@@ -24,6 +28,17 @@ from caretrace_api.synthetic_coverage import (
 from caretrace_api.workflow_store import WorkflowStore
 
 _REVIEW_DATE = date(2025, 7, 1)
+
+
+class SyntheticReviewReceipt(Contract):
+    decision: ReviewerOverride
+    audit_event: AuditEvent
+    obligation: ObligationCandidate
+    source_document: SourceDocument
+    source_version: SourceVersion
+    source_section: SourceSection
+    policy: PolicyDocument
+    searched_excerpts: tuple[PolicyExcerpt, ...]
 
 
 def _citation_id(obligation: ObligationCandidate) -> UUID:
@@ -184,3 +199,51 @@ def load_saved_source(
     if document is None:
         raise ValueError("saved source document is unavailable")
     return document, version, section
+
+
+def read_synthetic_override(
+    database: Database, original_id: UUID
+) -> SyntheticReviewReceipt | None:
+    tenant = load_policy_example(PolicyExample.AMBIGUOUS).document.tenant_id
+    with database.session() as session:
+        store = WorkflowStore(session, tenant)
+        saved = load_saved_decision(store, original_id)
+        if saved is None:
+            return None
+        decision, event = saved
+        original = decision.original
+        obligation = store.get_obligation(original.obligation_id)
+        policy = store.get_policy(original.policy_version_id)
+        if (
+            obligation is None
+            or policy is None
+            or policy.classification is not PolicyClassification.SYNTHETIC
+        ):
+            raise ValueError("saved synthetic policy or obligation is unavailable")
+        document, version, section = load_saved_source(
+            SourceStore(session), obligation, original.as_of
+        )
+        excerpts = []
+        for excerpt_id in original.searched_excerpt_ids:
+            excerpt = store.get_excerpt(excerpt_id)
+            if excerpt is None or excerpt.policy_version_id != policy.version_id:
+                raise ValueError(
+                    "saved searched excerpts do not match the policy version"
+                )
+            excerpts.append(excerpt)
+        if any(
+            passage not in excerpts for passage in decision.revised.supporting_passages
+        ):
+            raise ValueError(
+                "saved supporting passages do not match the searched excerpts"
+            )
+        return SyntheticReviewReceipt(
+            decision=decision,
+            audit_event=event,
+            obligation=obligation,
+            source_document=document,
+            source_version=version,
+            source_section=section,
+            policy=policy,
+            searched_excerpts=tuple(excerpts),
+        )
