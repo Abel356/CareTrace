@@ -1,16 +1,25 @@
 from collections.abc import Callable
+from datetime import date
 from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import ReviewerOverride
 from caretrace_contracts.sources import SourceSection
 
+from caretrace_api.database import Database
+from caretrace_api.public_ipac import find_verified_section
 from caretrace_api.review_store import ReviewStore
 from caretrace_api.source_store import SourceStore
 from caretrace_api.synthetic_coverage import (
+    PolicyExample,
     SurveillanceObligation,
     SyntheticCoverageResult,
+    assess_surveillance_policy,
+    load_policy_example,
 )
+from caretrace_api.workflow_store import WorkflowStore
+
+_REVIEW_DATE = date(2025, 7, 1)
 
 
 def build_override(
@@ -87,3 +96,32 @@ def store_original_comparison(
         )
     original = comparison.assessment
     _store_exact(store.get_assessment(original.id), original, store.add_assessment)
+
+
+def record_synthetic_override(
+    database: Database,
+    review: ReviewRecord,
+    label: CoverageLabel,
+    supporting_ids: tuple[UUID, ...] = (),
+) -> UUID:
+    policy = load_policy_example(PolicyExample.AMBIGUOUS)
+    comparison = assess_surveillance_policy(policy, _REVIEW_DATE)
+    if comparison.status == "insufficient_evidence":
+        raise ValueError("verified evidence is unavailable for the synthetic review")
+    source = comparison.source
+    section = find_verified_section(_REVIEW_DATE, source.obligation.source)
+    if section is None:
+        raise ValueError(
+            "verified source section is unavailable for the synthetic review"
+        )
+
+    decision = build_override(comparison, review, label, supporting_ids)
+    with database.session() as session:
+        store = WorkflowStore(session, policy.document.tenant_id)
+        original_id = decision.original.id
+        if store.get_override(original_id) is not None:
+            raise ValueError("an override already exists for this assessment")
+        citation_id = store_verified_source(SourceStore(session), source, section)
+        store_original_comparison(store, comparison, policy.text, citation_id)
+        store.record_override(decision, uuid4())
+    return original_id
