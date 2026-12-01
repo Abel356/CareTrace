@@ -4,7 +4,7 @@ import sys
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -148,6 +148,40 @@ def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
     with review_db.session() as session:
         store = WorkflowStore(session, saved.policy.tenant_id)
         assert store.list_events() == (saved.audit_event,)
+        assert (
+            session.scalar(select(func.count()).select_from(coverage_assessments)) == 2
+        )
+
+
+@pytest.mark.parametrize(
+    ("supporting_ids", "message"),
+    [
+        ((), "positive coverage requires a supporting passage"),
+        ((UUID(int=1),), "choose supporting passages from the searched excerpts"),
+    ],
+)
+def test_invalid_evidence_does_not_change_the_saved_review(
+    review_db: Database,
+    reviewer_decision: ReviewRecord,
+    supporting_ids: tuple[UUID, ...],
+    message: str,
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    saved = read_synthetic_override(review_db, original_id)
+    assert saved is not None
+
+    with pytest.raises(ValueError, match=message):
+        record_synthetic_override(
+            review_db, reviewer_decision, CoverageLabel.PARTIAL, supporting_ids
+        )
+
+    assert read_synthetic_override(review_db, original_id) == saved
+    with review_db.session() as session:
+        assert WorkflowStore(session, saved.policy.tenant_id).list_events() == (
+            saved.audit_event,
+        )
         assert (
             session.scalar(select(func.count()).select_from(coverage_assessments)) == 2
         )
