@@ -185,3 +185,24 @@ def test_invalid_evidence_does_not_change_the_saved_review(
         assert (
             session.scalar(select(func.count()).select_from(coverage_assessments)) == 2
         )
+
+
+def test_other_tenant_cannot_read_the_saved_review_or_policy_evidence(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    saved = read_synthetic_override(review_db, original_id)
+    assert saved is not None
+    with review_db.session() as session:
+        foreign_store = WorkflowStore(session, uuid4())
+        assert foreign_store.get_override(original_id) is None
+        assert foreign_store.get_assessment(original_id) is None
+        assert foreign_store.get_assessment(saved.decision.revised.id) is None
+        assert foreign_store.get_policy(saved.policy.version_id) is None
+        assert all(
+            foreign_store.get_excerpt(excerpt.id) is None
+            for excerpt in saved.searched_excerpts
+        )
+        assert foreign_store.list_events() == ()
