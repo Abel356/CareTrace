@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
@@ -15,6 +16,16 @@ from pydantic import SecretStr
 
 PATH = "/api/v1/public/ipac/citations"
 SNAPSHOT = Path(__file__).resolve().parents[3] / "corpus/ontario/220246/v28"
+
+
+def test_verified_section_requires_a_citation_from_the_effective_snapshot() -> None:
+    manifest = verify_snapshot(SNAPSHOT.parent / "v29")
+    citation = manifest.passages[0].citation
+    section = public_ipac.find_verified_section(date(2025, 7, 1), citation)
+    assert section is not None
+    assert section.text.startswith("(2) ")
+    assert section.cite(citation.start, citation.end) == citation
+    assert public_ipac.find_verified_section(date(2025, 6, 30), citation) is None
 
 
 @pytest.fixture

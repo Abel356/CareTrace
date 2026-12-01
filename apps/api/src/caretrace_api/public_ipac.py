@@ -1,7 +1,7 @@
 from datetime import date
 from pathlib import Path
 
-from caretrace_contracts.sources import SourceSection
+from caretrace_contracts.sources import CitationSpan, SourceSection
 
 from caretrace_api.citation_lookup import (
     CitedPassage,
@@ -26,6 +26,14 @@ def _effective_snapshot(
 
     version = resolve_version((manifest.version for manifest, _ in snapshots), as_of)
     return next((item for item in snapshots if item[0].version == version), None)
+
+
+def find_verified_section(as_of: date, citation: CitationSpan) -> SourceSection | None:
+    snapshot = _effective_snapshot(as_of)
+    if snapshot is None:
+        return None
+    _, sections = snapshot
+    return next((section for section in sections if citation.matches(section)), None)
 
 
 def lookup(query: str, as_of: date) -> PublicCitationLookup:
