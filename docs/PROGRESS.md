@@ -1,5 +1,35 @@
 # Progress
 
+## December 1, 2026
+
+- Shipped a local SQLite CLI for a reviewer override of the bundled ambiguous
+  surveillance comparison for July 1, 2025. `record` takes a synthetic reviewer
+  UUID, a changed coverage label, a reason, and exact searched excerpt IDs for
+  positive coverage. It commits the original assessment, reviewed revision,
+  source and policy evidence, and tenant audit event in one transaction.
+- Ran `record` and read-only `show` in separate processes against a migrated
+  SQLite file. Both returned the same receipt with the original and revised
+  labels, exact source and policy spans, reason, reviewer, UTC decision time,
+  and audit sequence. Tests covered duplicate decisions, missing and foreign
+  passage claims, a foreign tenant's read, and an altered source snapshot.
+  A forced audit-insert failure rolled back all writes, and a retry started
+  the audit sequence at one.
+- Local verification passed 161 Python tests, 43 web tests, lint, strict
+  typing, both builds, the secret and private-key scans, both retained snapshot
+  verifiers, and OpenAPI contract drift detection. Windows blocked the installed
+  Git hook interpreter, so the staged checks ran directly. The local suite
+  skipped the live PostgreSQL test. Hosted CI passed 162 Python tests with
+  PostgreSQL and pgvector and all 43 web tests. The upstream TestClient
+  deprecation warning remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/46678229288)
+
+### Checkpoints
+
+Twenty commits cover verified source loading, original and revised assessment
+persistence, atomic audit recording, durable readback, both CLI commands,
+SQLite verification, usage documentation, and this handoff. This one workflow
+supported 20 coherent checkpoints.
+
 ## November 30, 2026
 
 - Shipped an opt-in synthetic surveillance policy comparison on the local home
