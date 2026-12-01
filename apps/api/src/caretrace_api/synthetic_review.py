@@ -3,7 +3,7 @@ from datetime import date
 from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
-from caretrace_contracts.review import ReviewerOverride
+from caretrace_contracts.review import AuditAction, AuditEvent, ReviewerOverride
 from caretrace_contracts.sources import SourceSection
 
 from caretrace_api.database import Database
@@ -125,3 +125,34 @@ def record_synthetic_override(
         store_original_comparison(store, comparison, policy.text, citation_id)
         store.record_override(decision, uuid4())
     return original_id
+
+
+def load_saved_decision(
+    store: WorkflowStore, original_id: UUID
+) -> tuple[ReviewerOverride, AuditEvent] | None:
+    decision = store.get_override(original_id)
+    if decision is None:
+        return None
+    if (
+        store.get_assessment(original_id) != decision.original
+        or store.get_assessment(decision.revised.id) != decision.revised
+    ):
+        raise ValueError("saved review assessments do not match the decision")
+
+    events = tuple(
+        event
+        for event in store.list_events()
+        if event.action is AuditAction.COVERAGE_OVERRIDDEN
+        and event.subject_id == decision.revised.id
+    )
+    if len(events) != 1:
+        raise ValueError("saved review requires exactly one coverage override event")
+    (event,) = events
+    if (event.actor_id, event.occurred_at) != (
+        decision.review.reviewer_id,
+        decision.review.reviewed_at,
+    ):
+        raise ValueError(
+            "saved audit event does not match the recorded reviewer decision"
+        )
+    return decision, event
