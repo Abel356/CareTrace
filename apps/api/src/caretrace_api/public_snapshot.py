@@ -81,7 +81,9 @@ class SnapshotManifest(Contract):
         return self.passages
 
 
-def verify_snapshot(directory: Path) -> SnapshotManifest:
+def load_verified_snapshot(
+    directory: Path,
+) -> tuple[SnapshotManifest, tuple[SourceSection, ...]]:
     manifest = SnapshotManifest.model_validate_json(
         (directory / "manifest.json").read_bytes()
     )
@@ -91,6 +93,7 @@ def verify_snapshot(directory: Path) -> SnapshotManifest:
     sections = read_snapshot_sections(directory / "source.txt", manifest.version)
     if len(sections) != len(passages):
         raise ValueError("snapshot section count does not match its manifest")
+    verified_sections = []
     for passage, text in zip(passages, sections, strict=True):
         if str(passage.citation_url).partition("#")[0] != str(
             manifest.version.version_url
@@ -107,6 +110,12 @@ def verify_snapshot(directory: Path) -> SnapshotManifest:
             raise ValueError(
                 "snapshot citation does not match its section or identifiers"
             )
+        verified_sections.append(section)
+    return manifest, tuple(verified_sections)
+
+
+def verify_snapshot(directory: Path) -> SnapshotManifest:
+    manifest, _ = load_verified_snapshot(directory)
     return manifest
 
 
