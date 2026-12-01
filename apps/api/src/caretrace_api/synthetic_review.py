@@ -5,6 +5,7 @@ from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import ReviewerOverride
 from caretrace_contracts.sources import SourceSection
 
+from caretrace_api.review_store import ReviewStore
 from caretrace_api.source_store import SourceStore
 from caretrace_api.synthetic_coverage import (
     SurveillanceObligation,
@@ -63,3 +64,26 @@ def store_verified_source(
         lambda item: store.add_citation(citation_id, item),
     )
     return citation_id
+
+
+def store_original_comparison(
+    store: ReviewStore,
+    comparison: SyntheticCoverageResult,
+    policy_text: str,
+    citation_id: UUID,
+) -> None:
+    obligation, policy = comparison.source.obligation, comparison.policy
+    _store_exact(
+        store.get_obligation(obligation.obligation_id),
+        obligation,
+        lambda item: store.add_obligation(item, citation_id),
+    )
+    _store_exact(store.get_policy(policy.version_id), policy, store.add_policy)
+    for excerpt in comparison.searched_excerpts:
+        _store_exact(
+            store.get_excerpt(excerpt.id),
+            excerpt,
+            lambda item: store.add_excerpt(item, policy_text),
+        )
+    original = comparison.assessment
+    _store_exact(store.get_assessment(original.id), original, store.add_assessment)
