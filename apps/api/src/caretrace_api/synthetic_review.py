@@ -2,9 +2,13 @@ from collections.abc import Callable
 from datetime import date
 from uuid import UUID, uuid4, uuid5
 
-from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
+from caretrace_contracts.assessment import (
+    CoverageLabel,
+    ObligationCandidate,
+    ReviewRecord,
+)
 from caretrace_contracts.review import AuditAction, AuditEvent, ReviewerOverride
-from caretrace_contracts.sources import SourceSection
+from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
 
 from caretrace_api.database import Database
 from caretrace_api.public_ipac import find_verified_section
@@ -20,6 +24,10 @@ from caretrace_api.synthetic_coverage import (
 from caretrace_api.workflow_store import WorkflowStore
 
 _REVIEW_DATE = date(2025, 7, 1)
+
+
+def _citation_id(obligation: ObligationCandidate) -> UUID:
+    return uuid5(obligation.obligation_id, "source-citation")
 
 
 def build_override(
@@ -66,7 +74,7 @@ def store_verified_source(
     _store_exact(store.get_document(document.id), document, store.add_document)
     _store_exact(store.get_version(version.id), version, store.add_version)
     _store_exact(store.get_section(section.id), section, store.add_section)
-    citation_id = uuid5(source.obligation.obligation_id, "source-citation")
+    citation_id = _citation_id(source.obligation)
     _store_exact(
         store.get_citation(citation_id),
         citation,
@@ -156,3 +164,23 @@ def load_saved_decision(
             "saved audit event does not match the recorded reviewer decision"
         )
     return decision, event
+
+
+def load_saved_source(
+    store: SourceStore, obligation: ObligationCandidate, as_of: date
+) -> tuple[SourceDocument, SourceVersion, SourceSection]:
+    citation = obligation.source
+    version = store.get_version(citation.source_version_id)
+    section = store.get_section(citation.section_id)
+    if (
+        version is None
+        or version.is_effective_on(as_of) is not True
+        or section is None
+        or not citation.matches(section)
+        or store.get_citation(_citation_id(obligation)) != citation
+    ):
+        raise ValueError("saved source evidence does not match the review citation")
+    document = store.get_document(version.document_id)
+    if document is None:
+        raise ValueError("saved source document is unavailable")
+    return document, version, section
