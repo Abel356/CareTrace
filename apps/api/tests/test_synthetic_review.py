@@ -4,11 +4,13 @@ import sys
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from shutil import copytree
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from caretrace_api import public_ipac
 from caretrace_api.database import Database
 from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
@@ -249,3 +251,28 @@ def test_failed_audit_insert_rolls_back_the_entire_override(
     saved = read_synthetic_override(review_db, original_id)
     assert saved is not None
     assert saved.audit_event.sequence == 1
+
+
+def test_changed_snapshot_blocks_new_reviews_but_saved_readback_is_durable(
+    review_db: Database,
+    reviewer_decision: ReviewRecord,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    saved = read_synthetic_override(review_db, original_id)
+    assert saved is not None
+
+    v28, v29 = public_ipac._SNAPSHOTS
+    changed = copytree(v29, tmp_path / "modified-v29")
+    with (changed / "source.txt").open("ab") as source:
+        source.write(b"\nchanged retained text\n")
+    monkeypatch.setattr(public_ipac, "_SNAPSHOTS", (v28, changed))
+
+    with pytest.raises(ValueError, match="verified evidence is unavailable"):
+        record_synthetic_override(
+            review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+        )
+    assert read_synthetic_override(review_db, original_id) == saved
