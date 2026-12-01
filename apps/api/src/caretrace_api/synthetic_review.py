@@ -1,6 +1,6 @@
 import argparse
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
@@ -15,6 +15,7 @@ from caretrace_contracts.assessment import (
 from caretrace_contracts.common import Contract
 from caretrace_contracts.review import AuditAction, AuditEvent, ReviewerOverride
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
+from pydantic import ValidationError
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -274,20 +275,57 @@ def main() -> None:
         "--database", type=Path, required=True, help="migrated local SQLite file"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    record = commands.add_parser(
+        "record", help="record a decision for the ambiguous example"
+    )
+    record.add_argument(
+        "--reviewer-id", type=UUID, required=True, help="synthetic reviewer UUID"
+    )
+    record.add_argument(
+        "--label",
+        type=CoverageLabel,
+        required=True,
+        choices=(
+            CoverageLabel.ADDRESSED,
+            CoverageLabel.PARTIAL,
+            CoverageLabel.NO_SUPPORT,
+        ),
+    )
+    record.add_argument(
+        "--reason", required=True, help="reason using only synthetic details"
+    )
+    record.add_argument(
+        "--supporting-excerpt-id", type=UUID, action="append", default=[]
+    )
     show = commands.add_parser("show", help="read a saved review and audit event")
     show.add_argument("--assessment-id", type=UUID, required=True)
     args = parser.parse_args()
 
     try:
-        database = _open_review_database(args.database, read_only=True)
+        database = _open_review_database(
+            args.database, read_only=args.command == "show"
+        )
         try:
-            receipt = read_synthetic_override(database, args.assessment_id)
+            if args.command == "record":
+                review = ReviewRecord(
+                    reviewer_id=args.reviewer_id,
+                    reviewed_at=datetime.now(UTC),
+                    reason=args.reason,
+                )
+                assessment_id = record_synthetic_override(
+                    database, review, args.label, tuple(args.supporting_excerpt_id)
+                )
+            else:
+                assessment_id = args.assessment_id
+            receipt = read_synthetic_override(database, assessment_id)
         finally:
             database.dispose()
     except (OSError, SQLAlchemyError):
         parser.error(
-            "could not read the selected SQLite file; check its path and migrations"
+            "could not access the selected SQLite file; check its path and migrations"
         )
+    except ValidationError as error:
+        parser.error(error.errors(include_input=False)[0]["msg"])
     except ValueError as error:
         parser.error(str(error))
 
