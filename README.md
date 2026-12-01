@@ -115,6 +115,32 @@ template, then run `pnpm run db:migrate`. PostgreSQL requires the server's pgvec
 extension files and a migration role able to install the extension. Use a separate,
 lower-privilege connection for the running API. SQLite is supported for local testing.
 
+### Record a synthetic review in SQLite
+
+Run this example from the repository root in PowerShell after setup. The CLI
+reviews the bundled ambiguous surveillance comparison for July 1, 2025.
+Use a fresh local database and synthetic reviewer details for this demo.
+
+```powershell
+New-Item -ItemType Directory -Force artifacts | Out-Null
+$db = "artifacts/synthetic-review-$([guid]::NewGuid()).sqlite"
+$env:CARETRACE_DATABASE_URL = "sqlite+pysqlite:///$db"
+pnpm run db:migrate
+$reviewer = [guid]::NewGuid().ToString()
+$receipt = uv run --locked --offline python -m caretrace_api.synthetic_review --database $db record `
+  --reviewer-id $reviewer --label 'no supporting passage found' `
+  --reason 'The bundled wording does not document implementation.' | ConvertFrom-Json
+uv run --locked --offline python -m caretrace_api.synthetic_review --database $db show `
+  --assessment-id $receipt.decision.original.id
+```
+
+The receipt includes both labels, the reviewer UUID, UTC decision time,
+reason, audit sequence, and exact source and policy evidence. For `partially
+addressed` or `addressed in document`, supply `--supporting-excerpt-id` for each
+supporting passage. Find those IDs under `searched_excerpts` in the offline
+comparison for `--example ambiguous --as-of 2025-07-01`. Each original has one
+override. `show` reopens the saved receipt with a read-only SQLite connection.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
