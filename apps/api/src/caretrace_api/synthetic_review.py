@@ -253,7 +253,7 @@ def read_synthetic_override(
         return load_synthetic_override(WorkflowStore(session, tenant), original_id)
 
 
-def _open_review_database(path: Path, *, read_only: bool) -> Database:
+def open_review_database(path: Path, *, read_only: bool) -> Database:
     path = path.expanduser().resolve()
     if not path.is_file():
         raise ValueError("select an existing, migrated local SQLite database file")
@@ -301,9 +301,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        database = _open_review_database(
-            args.database, read_only=args.command == "show"
-        )
+        database = open_review_database(args.database, read_only=args.command == "show")
         try:
             if args.command == "record":
                 review = ReviewRecord(

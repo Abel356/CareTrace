@@ -1,9 +1,13 @@
+import argparse
 from datetime import date
+from pathlib import Path
 from uuid import UUID, uuid5
 
 from caretrace_contracts.common import Contract
 from caretrace_contracts.review import EvidenceChecklistItem
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 from caretrace_api.database import Database
 from caretrace_api.synthetic_coverage import PolicyExample, load_policy_example
@@ -11,6 +15,7 @@ from caretrace_api.synthetic_review import (
     SYNTHETIC_REVIEW_DATE,
     SyntheticReviewReceipt,
     load_synthetic_override,
+    open_review_database,
     review_citation_id,
 )
 from caretrace_api.workflow_store import WorkflowStore
@@ -110,3 +115,52 @@ def read_synthetic_checklist_item(
                 "saved checklist draft does not match the reviewed evidence"
             )
     return _checklist_receipt(item, saved)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Draft or show cited evidence for the saved synthetic surveillance review"
+    )
+    parser.add_argument(
+        "--database", required=True, type=Path, help="migrated local SQLite file"
+    )
+    parser.add_argument(
+        "--tenant-id", required=True, type=UUID, help="synthetic tenant UUID"
+    )
+    parser.add_argument(
+        "--assessment-id",
+        required=True,
+        type=UUID,
+        help="original assessment UUID from the review receipt",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("draft", help="save one evidence checklist item")
+    commands.add_parser("show", help="read the saved item and citation")
+    args = parser.parse_args()
+
+    try:
+        read_only = args.command == "show"
+        database = open_review_database(args.database, read_only=read_only)
+        try:
+            operation = (
+                read_synthetic_checklist_item
+                if read_only
+                else draft_synthetic_checklist_item
+            )
+            receipt = operation(database, args.tenant_id, args.assessment_id)
+        finally:
+            database.dispose()
+    except (OSError, SQLAlchemyError):
+        parser.error(
+            "could not access the selected SQLite file; check its path and migrations"
+        )
+    except ValidationError as error:
+        parser.error(error.errors(include_input=False)[0]["msg"])
+    except ValueError as error:
+        parser.error(str(error))
+
+    print(receipt.model_dump_json(indent=2))
+
+
+if __name__ == "__main__":
+    main()
