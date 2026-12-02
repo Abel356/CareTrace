@@ -32,7 +32,7 @@ from caretrace_api.synthetic_coverage import (
 )
 from caretrace_api.workflow_store import WorkflowStore
 
-_REVIEW_DATE = date(2025, 7, 1)
+SYNTHETIC_REVIEW_DATE = date(2025, 7, 1)
 
 
 class SyntheticReviewReceipt(Contract):
@@ -46,7 +46,7 @@ class SyntheticReviewReceipt(Contract):
     searched_excerpts: tuple[PolicyExcerpt, ...]
 
 
-def _citation_id(obligation: ObligationCandidate) -> UUID:
+def review_citation_id(obligation: ObligationCandidate) -> UUID:
     return uuid5(obligation.obligation_id, "source-citation")
 
 
@@ -94,7 +94,7 @@ def store_verified_source(
     _store_exact(store.get_document(document.id), document, store.add_document)
     _store_exact(store.get_version(version.id), version, store.add_version)
     _store_exact(store.get_section(section.id), section, store.add_section)
-    citation_id = _citation_id(source.obligation)
+    citation_id = review_citation_id(source.obligation)
     _store_exact(
         store.get_citation(citation_id),
         citation,
@@ -133,11 +133,11 @@ def record_synthetic_override(
     supporting_ids: tuple[UUID, ...] = (),
 ) -> UUID:
     policy = load_policy_example(PolicyExample.AMBIGUOUS)
-    comparison = assess_surveillance_policy(policy, _REVIEW_DATE)
+    comparison = assess_surveillance_policy(policy, SYNTHETIC_REVIEW_DATE)
     if comparison.status == "insufficient_evidence":
         raise ValueError("verified evidence is unavailable for the synthetic review")
     source = comparison.source
-    section = find_verified_section(_REVIEW_DATE, source.obligation.source)
+    section = find_verified_section(SYNTHETIC_REVIEW_DATE, source.obligation.source)
     if section is None:
         raise ValueError(
             "verified source section is unavailable for the synthetic review"
@@ -197,7 +197,7 @@ def load_saved_source(
         or version.is_effective_on(as_of) is not True
         or section is None
         or not citation.matches(section)
-        or store.get_citation(_citation_id(obligation)) != citation
+        or store.get_citation(review_citation_id(obligation)) != citation
     ):
         raise ValueError("saved source evidence does not match the review citation")
     document = store.get_document(version.document_id)
@@ -206,7 +206,7 @@ def load_saved_source(
     return document, version, section
 
 
-def _load_synthetic_override(
+def load_synthetic_override(
     store: WorkflowStore, original_id: UUID
 ) -> SyntheticReviewReceipt | None:
     saved = load_saved_decision(store, original_id)
@@ -250,7 +250,7 @@ def read_synthetic_override(
 ) -> SyntheticReviewReceipt | None:
     tenant = load_policy_example(PolicyExample.AMBIGUOUS).document.tenant_id
     with database.session() as session:
-        return _load_synthetic_override(WorkflowStore(session, tenant), original_id)
+        return load_synthetic_override(WorkflowStore(session, tenant), original_id)
 
 
 def _open_review_database(path: Path, *, read_only: bool) -> Database:
