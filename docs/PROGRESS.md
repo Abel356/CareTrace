@@ -1,5 +1,37 @@
 # Progress
 
+## December 2, 2026
+
+- Shipped a local SQLite command that drafts one evidence checklist item from
+  the saved July 1, 2025 synthetic surveillance review. The item requests the
+  home's documented surveillance protocol, starts in `needed`, and stores a
+  rationale, the revised assessment ID, and the exact source citation. The
+  receipt provides the original assessment ID, jurisdiction, historical version,
+  effective interval, retrieval time, checksum, and exact section. Existing
+  unlinked checklist items keep their serialized packet hashes.
+- Ran the documented workflow against a freshly migrated SQLite file and reopened
+  the same receipt in a separate read-only process. Repeated drafts, missing
+  reviews, and foreign tenants left the review and audit sequence intact. Tests
+  also exercised foreign readback, altered saved links and quotes, and a failed
+  insert followed by a successful retry.
+- Both offline snapshot verifiers passed. Two saved official HTML captures
+  reproduced the v29 historical notice and both retained passages. Today's live
+  request returned the e-Laws landing page, so the source check used the saved
+  version. [Ontario e-Laws v29, section 102](https://www.ontario.ca/laws/regulation/220246/v29#BK129)
+- Local verification passed 170 Python tests and 43 web tests, lint, strict
+  typing, secret and private-key scans, both builds, and OpenAPI contract drift.
+  The installed Windows Git hook launcher failed, so the configured hooks ran
+  directly before every commit. The local PostgreSQL test was skipped. Hosted
+  CI passed 171 Python tests with PostgreSQL and pgvector and 43 web tests.
+  The existing TestClient deprecation warning remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/46911759753)
+
+### Checkpoints
+
+Fourteen commits cover the compatible assessment link, tenant-aware validation,
+atomic draft and durable readback, the CLI, regressions, usage, and this handoff.
+This single-item workflow supported 14 coherent checkpoints.
+
 ## December 1, 2026
 
 - Shipped a local SQLite CLI for a reviewer override of the bundled ambiguous

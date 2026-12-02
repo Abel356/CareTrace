@@ -1,13 +1,13 @@
-# December 2, 2026
+# December 3, 2026
 
-## Draft one checklist item from the saved synthetic review
+## Assign the saved surveillance checklist item to a synthetic owner
 
-Use the saved July 1, 2025 synthetic surveillance override to draft one
-evidence checklist item in an explicitly selected migrated SQLite file. Ask for
-the home's documented surveillance protocol and record the exact verified source
-span, the reviewed assessment ID, and the rationale. Use the existing
-tenant-scoped checklist store and start the item in the `needed` state.
+Use the saved July 1 surveillance checklist draft in an explicitly selected,
+migrated local SQLite file. Accept an explicit synthetic owner UUID and move
+the item from `needed` to `in_progress` in one transaction. Preserve the item
+ID, rationale, reviewed assessment link, and exact citation. Record who made
+the assignment and when in the tenant audit stream.
 
-Verify durable readback after reopening SQLite. Exercise a repeated draft, a
-missing override, and a foreign tenant. Check that rejected drafts leave the
-saved review and its audit sequence intact.
+Verify the owner, state, and next audit sequence after reopening SQLite. Reject
+a missing draft, a repeated assignment, or a foreign tenant. Confirm rejected
+assignments leave the original review, checklist item, and audit history intact.
