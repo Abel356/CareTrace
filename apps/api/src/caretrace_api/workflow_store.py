@@ -99,6 +99,15 @@ class WorkflowStore(ReviewStore):
         self._check_tenant(item.tenant_id)
         if SourceStore(self.session).get_citation(citation_id) != item.source:
             raise ValueError("checklist item must refer to the exact stored citation")
+        if item.reviewed_assessment_id is not None:
+            assessment = self.get_assessment(item.reviewed_assessment_id)
+            if assessment is None:
+                raise ValueError("checklist item requires a stored tenant assessment")
+            obligation = self.get_obligation(assessment.obligation_id)
+            if obligation is None or obligation.source != item.source:
+                raise ValueError(
+                    "checklist citation must match the assessment obligation"
+                )
         self.session.execute(
             insert(checklist_items).values(
                 tenant_id=self.tenant_id,
