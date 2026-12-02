@@ -246,6 +246,36 @@ def test_checklist_readback_is_scoped_to_the_stored_tenant(
     assert read_synthetic_checklist_item(review_db, tenant_id, original_id) == draft
 
 
+def test_failed_checklist_write_can_be_retried_without_changing_review_history(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id = review.policy.tenant_id
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_checklist AFTER INSERT ON checklist_items "
+                "BEGIN SELECT RAISE(FAIL, 'test checklist insert failure'); END"
+            )
+        )
+
+    with pytest.raises(IntegrityError, match="test checklist insert failure"):
+        draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+
+    with review_db.engine.begin() as connection:
+        assert connection.scalar(select(func.count()).select_from(checklist_items)) == 0
+        connection.execute(text("DROP TRIGGER reject_test_checklist"))
+    draft = draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+    assert read_synthetic_checklist_item(review_db, tenant_id, original_id) == draft
+    assert read_synthetic_override(review_db, original_id) == review
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
+
+
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
     review_db: Database, reviewer_decision: ReviewRecord
 ) -> None:
