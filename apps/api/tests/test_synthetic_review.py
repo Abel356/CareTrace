@@ -34,7 +34,7 @@ from caretrace_api.workflow_store import (
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import AuditAction, EvidenceState
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
 
@@ -274,6 +274,37 @@ def test_failed_checklist_write_can_be_retried_without_changing_review_history(
     assert read_synthetic_override(review_db, original_id) == review
     with review_db.session() as session:
         assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
+
+
+@pytest.mark.parametrize("altered_field", ["reviewed_assessment_id", "source"])
+def test_checklist_readback_rejects_altered_review_links_or_quotes(
+    review_db: Database, reviewer_decision: ReviewRecord, altered_field: str
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id = review.policy.tenant_id
+    draft = draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+    payload = draft.item.model_dump(mode="json")
+    if altered_field == "source":
+        payload["source"]["quote"] = "X" + draft.item.source.quote[1:]
+    else:
+        payload[altered_field] = str(uuid4())
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.id == draft.item.id,
+                checklist_items.c.tenant_id == tenant_id,
+            )
+            .values(payload=payload)
+        )
+
+    with pytest.raises(ValueError, match="does not match the reviewed evidence"):
+        read_synthetic_checklist_item(review_db, tenant_id, original_id)
+    assert read_synthetic_override(review_db, original_id) == review
 
 
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
