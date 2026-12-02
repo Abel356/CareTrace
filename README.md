@@ -141,6 +141,25 @@ supporting passage. Find those IDs under `searched_excerpts` in the offline
 comparison for `--example ambiguous --as-of 2025-07-01`. Each original has one
 override. `show` reopens the saved receipt with a read-only SQLite connection.
 
+### Draft one cited evidence checklist item
+
+Use the migrated database and review receipt from the preceding example.
+
+```powershell
+$tenant = $receipt.policy.tenant_id
+$assessment = $receipt.decision.original.id
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment draft
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment show
+```
+
+The item asks for the home's documented surveillance protocol and starts in
+`needed`. Its receipt includes the reviewed assessment ID, rationale, exact
+historical citation, and source provenance. `show` opens SQLite read-only.
+Each reviewed assessment supports one draft. A repeated `draft` returns an
+error and leaves the existing item and review history intact.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
