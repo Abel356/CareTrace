@@ -222,6 +222,30 @@ def test_unavailable_checklist_review_cannot_create_a_draft(
         assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
 
 
+def test_checklist_readback_is_scoped_to_the_stored_tenant(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id, foreign_tenant = review.policy.tenant_id, uuid4()
+
+    with pytest.raises(ValueError, match="no checklist draft"):
+        read_synthetic_checklist_item(review_db, tenant_id, original_id)
+    draft = draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+
+    with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
+        read_synthetic_checklist_item(review_db, foreign_tenant, original_id)
+    with review_db.session() as session:
+        assert (
+            WorkflowStore(session, foreign_tenant).get_checklist_item(draft.item.id)
+            is None
+        )
+    assert read_synthetic_checklist_item(review_db, tenant_id, original_id) == draft
+
+
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
     review_db: Database, reviewer_decision: ReviewRecord
 ) -> None:
