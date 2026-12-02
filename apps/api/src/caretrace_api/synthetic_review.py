@@ -206,52 +206,51 @@ def load_saved_source(
     return document, version, section
 
 
+def _load_synthetic_override(
+    store: WorkflowStore, original_id: UUID
+) -> SyntheticReviewReceipt | None:
+    saved = load_saved_decision(store, original_id)
+    if saved is None:
+        return None
+    decision, event = saved
+    original = decision.original
+    obligation = store.get_obligation(original.obligation_id)
+    policy = store.get_policy(original.policy_version_id)
+    if (
+        obligation is None
+        or policy is None
+        or policy.classification is not PolicyClassification.SYNTHETIC
+    ):
+        raise ValueError("saved synthetic policy or obligation is unavailable")
+    document, version, section = load_saved_source(
+        SourceStore(store.session), obligation, original.as_of
+    )
+    excerpts = []
+    for excerpt_id in original.searched_excerpt_ids:
+        excerpt = store.get_excerpt(excerpt_id)
+        if excerpt is None or excerpt.policy_version_id != policy.version_id:
+            raise ValueError("saved searched excerpts do not match the policy version")
+        excerpts.append(excerpt)
+    if any(passage not in excerpts for passage in decision.revised.supporting_passages):
+        raise ValueError("saved supporting passages do not match the searched excerpts")
+    return SyntheticReviewReceipt(
+        decision=decision,
+        audit_event=event,
+        obligation=obligation,
+        source_document=document,
+        source_version=version,
+        source_section=section,
+        policy=policy,
+        searched_excerpts=tuple(excerpts),
+    )
+
+
 def read_synthetic_override(
     database: Database, original_id: UUID
 ) -> SyntheticReviewReceipt | None:
     tenant = load_policy_example(PolicyExample.AMBIGUOUS).document.tenant_id
     with database.session() as session:
-        store = WorkflowStore(session, tenant)
-        saved = load_saved_decision(store, original_id)
-        if saved is None:
-            return None
-        decision, event = saved
-        original = decision.original
-        obligation = store.get_obligation(original.obligation_id)
-        policy = store.get_policy(original.policy_version_id)
-        if (
-            obligation is None
-            or policy is None
-            or policy.classification is not PolicyClassification.SYNTHETIC
-        ):
-            raise ValueError("saved synthetic policy or obligation is unavailable")
-        document, version, section = load_saved_source(
-            SourceStore(session), obligation, original.as_of
-        )
-        excerpts = []
-        for excerpt_id in original.searched_excerpt_ids:
-            excerpt = store.get_excerpt(excerpt_id)
-            if excerpt is None or excerpt.policy_version_id != policy.version_id:
-                raise ValueError(
-                    "saved searched excerpts do not match the policy version"
-                )
-            excerpts.append(excerpt)
-        if any(
-            passage not in excerpts for passage in decision.revised.supporting_passages
-        ):
-            raise ValueError(
-                "saved supporting passages do not match the searched excerpts"
-            )
-        return SyntheticReviewReceipt(
-            decision=decision,
-            audit_event=event,
-            obligation=obligation,
-            source_document=document,
-            source_version=version,
-            source_section=section,
-            policy=policy,
-            searched_excerpts=tuple(excerpts),
-        )
+        return _load_synthetic_override(WorkflowStore(session, tenant), original_id)
 
 
 def _open_review_database(path: Path, *, read_only: bool) -> Database:
