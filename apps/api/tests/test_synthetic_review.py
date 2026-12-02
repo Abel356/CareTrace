@@ -201,6 +201,27 @@ def test_repeated_checklist_draft_preserves_the_item_and_review(
         assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
 
 
+@pytest.mark.parametrize("foreign_tenant", [False, True], ids=["missing", "foreign"])
+def test_unavailable_checklist_review_cannot_create_a_draft(
+    review_db: Database, reviewer_decision: ReviewRecord, foreign_tenant: bool
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id = review.policy.tenant_id
+    scope = (uuid4(), original_id) if foreign_tenant else (tenant_id, uuid4())
+
+    with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
+        draft_synthetic_checklist_item(review_db, *scope)
+
+    assert read_synthetic_override(review_db, original_id) == review
+    with review_db.session() as session:
+        assert session.scalar(select(func.count()).select_from(checklist_items)) == 0
+        assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
+
+
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
     review_db: Database, reviewer_decision: ReviewRecord
 ) -> None:
