@@ -14,7 +14,11 @@ from caretrace_api import public_ipac
 from caretrace_api.database import Database
 from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
-from caretrace_api.synthetic_checklist import SyntheticChecklistReceipt
+from caretrace_api.synthetic_checklist import (
+    SyntheticChecklistReceipt,
+    draft_synthetic_checklist_item,
+    read_synthetic_checklist_item,
+)
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
 from caretrace_api.synthetic_review import (
     SyntheticReviewReceipt,
@@ -25,6 +29,7 @@ from caretrace_api.workflow_store import (
     WorkflowStore,
     audit_events,
     audit_heads,
+    checklist_items,
     reviewer_overrides,
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
@@ -173,6 +178,27 @@ def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
         store = WorkflowStore(session, tenant_id)
         assert store.get_checklist_item(item.id) == item
         assert store.list_events() == (review.audit_event,)
+
+
+def test_repeated_checklist_draft_preserves_the_item_and_review(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id = review.policy.tenant_id
+    draft = draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+
+    with pytest.raises(ValueError, match="checklist draft already exists"):
+        draft_synthetic_checklist_item(review_db, tenant_id, original_id)
+
+    assert read_synthetic_checklist_item(review_db, tenant_id, original_id) == draft
+    assert read_synthetic_override(review_db, original_id) == review
+    with review_db.session() as session:
+        assert session.scalar(select(func.count()).select_from(checklist_items)) == 1
+        assert WorkflowStore(session, tenant_id).list_events() == (review.audit_event,)
 
 
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
