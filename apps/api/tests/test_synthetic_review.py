@@ -14,6 +14,7 @@ from caretrace_api import public_ipac
 from caretrace_api.database import Database
 from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
+from caretrace_api.synthetic_checklist import SyntheticChecklistReceipt
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
 from caretrace_api.synthetic_review import (
     SyntheticReviewReceipt,
@@ -27,7 +28,7 @@ from caretrace_api.workflow_store import (
     reviewer_overrides,
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
-from caretrace_contracts.review import AuditAction
+from caretrace_contracts.review import AuditAction, EvidenceState
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
@@ -47,12 +48,14 @@ def review_file(tmp_path: Path) -> Path:
     return path
 
 
-def run_review(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_review(
+    path: Path, *args: str, module: str = "synthetic_review"
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
             "-m",
-            "caretrace_api.synthetic_review",
+            f"caretrace_api.{module}",
             "--database",
             str(path),
             *args,
@@ -133,6 +136,43 @@ def test_cli_reopens_the_exact_decision_audit_and_evidence(review_file: Path) ->
     assert receipt.source_document == comparison.source.document
     assert receipt.source_version == comparison.source.version
     assert receipt.source_section.citation_url == comparison.source.citation_url
+
+
+def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
+    review_db: Database, review_file: Path, reviewer_decision: ReviewRecord
+) -> None:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    tenant_id = review.policy.tenant_id
+    scope = ("--tenant-id", str(tenant_id), "--assessment-id", str(original_id))
+
+    drafted = run_review(review_file, *scope, "draft", module="synthetic_checklist")
+    assert drafted.returncode == 0, drafted.stderr
+    receipt = SyntheticChecklistReceipt.model_validate_json(drafted.stdout)
+    shown = run_review(review_file, *scope, "show", module="synthetic_checklist")
+    assert shown.returncode == 0, shown.stderr
+    assert SyntheticChecklistReceipt.model_validate_json(shown.stdout) == receipt
+
+    item = receipt.item
+    assert item.state is EvidenceState.NEEDED
+    assert item.owner_id is None and item.review is None
+    assert item.description == "Gather the home's documented surveillance protocol."
+    assert str(review.decision.revised.label) in item.rationale
+    assert item.reviewed_assessment_id == review.decision.revised.id
+    assert receipt.original_assessment_id == original_id
+    assert receipt.as_of == date(2025, 7, 1)
+    assert item.source == review.obligation.source
+    assert item.source.matches(receipt.source_section)
+    assert receipt.source_section == review.source_section
+    assert receipt.source_document == review.source_document
+    assert receipt.source_version == review.source_version
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        assert store.get_checklist_item(item.id) == item
+        assert store.list_events() == (review.audit_event,)
 
 
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
