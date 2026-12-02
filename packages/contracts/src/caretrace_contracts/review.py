@@ -49,6 +49,9 @@ class EvidenceChecklistItem(Contract):
     description: Label
     rationale: Label
     source: CitationSpan
+    reviewed_assessment_id: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     owner_id: UUID | None = None
     state: EvidenceState = EvidenceState.NEEDED
     review: ReviewRecord | None = None

@@ -131,6 +131,17 @@ def test_packet_requires_temporally_applicable_exact_citations(
         )
 
 
+def test_review_link_preserves_legacy_packet_payloads(packet: PacketContent) -> None:
+    payload = packet.model_dump(mode="json")
+    assert "reviewed_assessment_id" not in payload["checklist"][0]
+    existing = PacketContent.model_validate(payload)
+    assert existing.content_sha256() == packet.content_sha256()
+    item = packet.checklist[0].model_copy(update={"reviewed_assessment_id": uuid4()})
+    linked = packet.model_copy(update={"checklist": (item,)})
+    assert linked.content_sha256() != packet.content_sha256()
+    assert PacketContent.model_validate_json(linked.model_dump_json()) == linked
+
+
 def test_reviewed_checklist_items_require_an_owner_and_review(
     packet: PacketContent, reviewer: ReviewRecord
 ) -> None:
