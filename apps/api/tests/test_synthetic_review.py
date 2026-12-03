@@ -275,6 +275,40 @@ def test_foreign_tenant_cannot_assign_or_read_the_checklist_event(
         assert store.list_events() == ()
 
 
+def test_failed_assignment_audit_rolls_back_the_owner_change_and_can_retry(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    owner, actor = uuid4(), uuid4()
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_assignment AFTER INSERT ON audit_events "
+                "BEGIN SELECT RAISE(FAIL, 'test assignment audit failure'); END"
+            )
+        )
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        with pytest.raises(IntegrityError, match="test assignment audit failure"):
+            store.assign_checklist_item(
+                draft.item.id, owner, actor, datetime.now(UTC), uuid4()
+            )
+        assert store.get_checklist_item(draft.item.id) == draft.item
+        assert store.list_events() == (review.audit_event,)
+    assert read_synthetic_checklist_item(review_db, tenant, original) == draft
+    assert read_synthetic_override(review_db, original) == review
+    with review_db.engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER reject_test_assignment"))
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=owner, actor_id=actor
+    )
+    event = assigned.assignment_event
+    assert event is not None and event.sequence == review.audit_event.sequence + 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+
+
 def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
     review_db: Database, review_file: Path, reviewer_decision: ReviewRecord
 ) -> None:
