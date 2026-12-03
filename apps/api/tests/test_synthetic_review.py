@@ -16,6 +16,7 @@ from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
 from caretrace_api.synthetic_checklist import (
     SyntheticChecklistReceipt,
+    assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
     read_synthetic_checklist_item,
 )
@@ -206,6 +207,25 @@ def test_cli_reopens_the_exact_decision_audit_and_evidence(review_file: Path) ->
     assert receipt.source_document == comparison.source.document
     assert receipt.source_version == comparison.source.version
     assert receipt.source_section.citation_url == comparison.source.citation_url
+
+
+def test_checklist_assignment_requires_an_existing_draft(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> None:
+    original = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original)
+    assert review is not None
+    tenant = review.policy.tenant_id
+    with pytest.raises(ValueError, match="no checklist draft"):
+        assign_synthetic_checklist_item(
+            review_db, tenant, original, owner_id=uuid4(), actor_id=uuid4()
+        )
+    assert read_synthetic_override(review_db, original) == review
+    with review_db.session() as session:
+        assert session.scalar(select(func.count()).select_from(checklist_items)) == 0
+        assert WorkflowStore(session, tenant).list_events() == (review.audit_event,)
 
 
 def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
