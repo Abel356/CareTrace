@@ -160,6 +160,26 @@ historical citation, and source provenance. `show` opens SQLite read-only.
 Each reviewed assessment supports one draft. A repeated `draft` returns an
 error and leaves the existing item and review history intact.
 
+### Assign the saved checklist item
+
+Use the same local database, tenant, and assessment. Supply synthetic UUIDs
+for the owner and for the person recording the assignment.
+
+```powershell
+$owner = [guid]::NewGuid().ToString()
+$actor = [guid]::NewGuid().ToString()
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  assign --owner-id $owner --actor-id $actor
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment show
+```
+
+The assignment moves the item from `needed` to `in_progress` and keeps its
+reviewed assessment and exact citation. Both commands return `assignment_event`
+with the actor UUID, UTC timestamp, and tenant audit sequence. Repeating the
+assignment returns an error and preserves the first owner and audit event.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
