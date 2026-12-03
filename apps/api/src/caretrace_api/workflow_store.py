@@ -146,6 +146,10 @@ class WorkflowStore(ReviewStore):
         self._check_tenant(draft.tenant_id)
         if draft.state is not EvidenceState.NEEDED or draft.owner_id is not None:
             raise ValueError("only an unassigned needed checklist item can be assigned")
+        if self.get_checklist_assignment(item_id) is not None:
+            raise ValueError(
+                "saved checklist state does not match its assignment history"
+            )
         assigned = EvidenceChecklistItem.model_validate(
             draft.model_copy(
                 update={"owner_id": owner_id, "state": EvidenceState.IN_PROGRESS}

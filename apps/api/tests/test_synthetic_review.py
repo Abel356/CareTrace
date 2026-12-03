@@ -309,6 +309,36 @@ def test_failed_assignment_audit_rolls_back_the_owner_change_and_can_retry(
     assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
 
 
+def test_assignment_rejects_an_item_reset_after_its_audit_event(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=uuid4(), actor_id=uuid4()
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant,
+                checklist_items.c.id == draft.item.id,
+            )
+            .values(payload=draft.item.model_dump(mode="json"))
+        )
+    with pytest.raises(ValueError, match="does not match its assignment history"):
+        read_synthetic_checklist_item(review_db, tenant, original)
+    with pytest.raises(ValueError, match="does not match its assignment history"):
+        assign_synthetic_checklist_item(
+            review_db, tenant, original, owner_id=uuid4(), actor_id=uuid4()
+        )
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert store.get_checklist_item(draft.item.id) == draft.item
+        assert store.list_events() == (review.audit_event, assigned.assignment_event)
+
+
 def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
     review_db: Database, review_file: Path, reviewer_decision: ReviewRecord
 ) -> None:
