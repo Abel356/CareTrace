@@ -2,9 +2,11 @@ import os
 import subprocess
 import sys
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
 from shutil import copytree
+from threading import Barrier
 from uuid import UUID, uuid4
 
 import pytest
@@ -35,9 +37,9 @@ from caretrace_api.workflow_store import (
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import AuditAction, EvidenceState
-from sqlalchemy import func, select, text, update
+from sqlalchemy import event, func, select, text, update
 from sqlalchemy.engine import URL
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 
 @pytest.fixture
@@ -247,6 +249,47 @@ def test_repeated_checklist_assignment_preserves_the_first_owner_and_audit(
         assert WorkflowStore(session, tenant).list_events() == (
             review.audit_event,
             assigned.assignment_event,
+        )
+
+
+def test_concurrent_assignment_attempts_commit_one_owner_and_event(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    before_update = Barrier(2, timeout=10)
+
+    def synchronize_updates(
+        _conn: object, _cursor: object, sql: str, *_args: object
+    ) -> None:
+        if sql.startswith("UPDATE checklist_items"):
+            before_update.wait()
+
+    def attempt(owner: UUID) -> SyntheticChecklistReceipt | None:
+        try:
+            return assign_synthetic_checklist_item(
+                review_db, tenant, original, owner_id=owner, actor_id=uuid4()
+            )
+        except OperationalError as exc:
+            assert "database is locked" in str(exc.orig)
+        except ValueError as exc:
+            assert str(exc) == "checklist item changed before assignment"
+        return None
+
+    event.listen(review_db.engine, "before_cursor_execute", synchronize_updates)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = list(executor.map(attempt, (uuid4(), uuid4())))
+    finally:
+        event.remove(review_db.engine, "before_cursor_execute", synchronize_updates)
+    assigned = [receipt for receipt in attempts if receipt is not None]
+    assert len(assigned) == 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned[0]
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (
+            review.audit_event,
+            assigned[0].assignment_event,
         )
 
 
