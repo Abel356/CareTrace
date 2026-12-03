@@ -250,6 +250,31 @@ def test_repeated_checklist_assignment_preserves_the_first_owner_and_audit(
         )
 
 
+def test_foreign_tenant_cannot_assign_or_read_the_checklist_event(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    foreign, owner, actor = uuid4(), uuid4(), uuid4()
+    with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
+        assign_synthetic_checklist_item(
+            review_db, foreign, original, owner_id=owner, actor_id=actor
+        )
+    assert read_synthetic_checklist_item(review_db, tenant, original) == draft
+    assert read_synthetic_override(review_db, original) == review
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (review.audit_event,)
+
+    assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=owner, actor_id=actor
+    )
+    with review_db.session() as session:
+        store = WorkflowStore(session, foreign)
+        assert store.get_checklist_assignment(draft.item.id) is None
+        assert store.list_events() == ()
+
+
 def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
     review_db: Database, review_file: Path, reviewer_decision: ReviewRecord
 ) -> None:
