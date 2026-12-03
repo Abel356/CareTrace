@@ -91,6 +91,71 @@ def reviewer_decision() -> ReviewRecord:
     )
 
 
+@pytest.fixture
+def saved_checklist(
+    review_db: Database, reviewer_decision: ReviewRecord
+) -> tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt]:
+    original_id = record_synthetic_override(
+        review_db, reviewer_decision, CoverageLabel.NO_SUPPORT
+    )
+    review = read_synthetic_override(review_db, original_id)
+    assert review is not None
+    return review, draft_synthetic_checklist_item(
+        review_db, review.policy.tenant_id, original_id
+    )
+
+
+def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
+    review_db: Database,
+    review_file: Path,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    scope = ("--tenant-id", str(tenant), "--assessment-id", str(original))
+    owner, actor, started = uuid4(), uuid4(), datetime.now(UTC)
+    result = run_review(
+        review_file,
+        *scope,
+        "assign",
+        "--owner-id",
+        str(owner),
+        "--actor-id",
+        str(actor),
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 0, result.stderr
+    assigned = SyntheticChecklistReceipt.model_validate_json(result.stdout)
+    shown = run_review(review_file, *scope, "show", module="synthetic_checklist")
+    assert shown.returncode == 0, shown.stderr
+    assert SyntheticChecklistReceipt.model_validate_json(shown.stdout) == assigned
+
+    event = assigned.assignment_event
+    assert event is not None
+    assert event.action is AuditAction.EVIDENCE_ASSIGNED
+    assert event.sequence == review.audit_event.sequence + 1
+    assert (event.subject_id, event.tenant_id, event.actor_id) == (
+        draft.item.id,
+        tenant,
+        actor,
+    )
+    assert started <= event.occurred_at <= datetime.now(UTC)
+    assert assigned == draft.model_copy(
+        update={
+            "item": draft.item.model_copy(
+                update={"owner_id": owner, "state": EvidenceState.IN_PROGRESS}
+            ),
+            "assignment_event": event,
+        }
+    )
+    assert read_synthetic_override(review_db, original) == review
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (
+            review.audit_event,
+            event,
+        )
+
+
 def test_cli_reopens_the_exact_decision_audit_and_evidence(review_file: Path) -> None:
     as_of = date(2025, 7, 1)
     comparison = compare_policy_example(PolicyExample.AMBIGUOUS, as_of)
