@@ -473,7 +473,7 @@ def test_failed_checklist_write_can_be_retried_without_changing_review_history(
 
 
 @pytest.mark.parametrize("altered_field", ["reviewed_assessment_id", "source"])
-def test_checklist_readback_rejects_altered_review_links_or_quotes(
+def test_checklist_readback_and_assignment_reject_altered_review_links_or_quotes(
     review_db: Database, reviewer_decision: ReviewRecord, altered_field: str
 ) -> None:
     original_id = record_synthetic_override(
@@ -500,7 +500,17 @@ def test_checklist_readback_rejects_altered_review_links_or_quotes(
 
     with pytest.raises(ValueError, match="does not match the reviewed evidence"):
         read_synthetic_checklist_item(review_db, tenant_id, original_id)
+    with pytest.raises(ValueError, match="does not match the reviewed evidence"):
+        assign_synthetic_checklist_item(
+            review_db, tenant_id, original_id, owner_id=uuid4(), actor_id=uuid4()
+        )
     assert read_synthetic_override(review_db, original_id) == review
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        assert store.list_events() == (review.audit_event,)
+        rejected = store.get_checklist_item(draft.item.id)
+        assert rejected is not None
+        assert rejected.state is EvidenceState.NEEDED and rejected.owner_id is None
 
 
 def test_duplicate_override_keeps_the_original_revision_and_audit_stream(
