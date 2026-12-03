@@ -1,5 +1,34 @@
 # Progress
 
+## December 3, 2026
+
+- Shipped an `assign` command for the saved July 1, 2025 synthetic surveillance
+  checklist item. It takes explicit owner and actor UUIDs and moves the item
+  from `needed` to `in_progress` in the same SQLite transaction as the tenant's
+  `evidence_assigned` audit event. The item keeps its ID, rationale, reviewed
+  assessment, exact citation, and historical source provenance.
+- Ran review, draft, assignment, and read-only `show` as separate commands on
+  a freshly migrated SQLite file. Assignment and readback returned identical
+  receipts with the owner, actor, UTC timestamp, and audit sequence 2. Tests
+  covered missing drafts, duplicate assignments, foreign tenants, altered
+  evidence and state, competing SQLite writes, and rollback and retry after
+  an audit insert failure.
+- Local verification passed 177 Python tests and 43 web tests, both builds,
+  lint, strict types, private-key and secret scans, both retained snapshot
+  verifiers, and OpenAPI contract drift detection. The local PostgreSQL test
+  was skipped and the existing TestClient deprecation warning remains.
+  The Windows Git hook launcher exited before running, so the configured
+  checks ran directly before each commit. GitHub Actions passed both the
+  Python job with PostgreSQL and pgvector and the web and contract job.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/47147564641)
+
+### Checkpoints
+
+Fifteen commits cover the transaction, tenant-scoped readback, CLI, failure
+cases, usage, and this handoff. This single transition supported 15 coherent
+checkpoints. The December 4 plan is to move the assigned item to
+`ready_for_review` with a synthetic evidence reference.
+
 ## December 2, 2026
 
 - Shipped a local SQLite command that drafts one evidence checklist item from

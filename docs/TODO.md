@@ -1,13 +1,13 @@
-# December 3, 2026
+# December 4, 2026
 
-## Assign the saved surveillance checklist item to a synthetic owner
+## Submit the assigned surveillance checklist item for review
 
-Use the saved July 1 surveillance checklist draft in an explicitly selected,
-migrated local SQLite file. Accept an explicit synthetic owner UUID and move
-the item from `needed` to `in_progress` in one transaction. Preserve the item
-ID, rationale, reviewed assessment link, and exact citation. Record who made
-the assignment and when in the tenant audit stream.
+Use the saved `in_progress` item in the explicitly selected, migrated local
+SQLite file. Have the assigned synthetic owner record one synthetic evidence
+reference and move the item to `ready_for_review` in one transaction with a
+tenant audit event. Keep the owner, reviewed assessment, and exact historical
+citation on the item.
 
-Verify the owner, state, and next audit sequence after reopening SQLite. Reject
-a missing draft, a repeated assignment, or a foreign tenant. Confirm rejected
-assignments leave the original review, checklist item, and audit history intact.
+Verify the reference, state, actor, and audit sequence after a read-only reopen.
+Reject foreign tenants, a different actor, missing evidence, and repeated
+submissions. Verify that a failed audit write leaves the item and history intact.
