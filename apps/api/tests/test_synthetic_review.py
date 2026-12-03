@@ -228,6 +228,28 @@ def test_checklist_assignment_requires_an_existing_draft(
         assert WorkflowStore(session, tenant).list_events() == (review.audit_event,)
 
 
+def test_repeated_checklist_assignment_preserves_the_first_owner_and_audit(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=uuid4(), actor_id=uuid4()
+    )
+    with pytest.raises(ValueError, match="only an unassigned needed checklist item"):
+        assign_synthetic_checklist_item(
+            review_db, tenant, original, owner_id=uuid4(), actor_id=uuid4()
+        )
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+    assert read_synthetic_override(review_db, original) == review
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (
+            review.audit_event,
+            assigned.assignment_event,
+        )
+
+
 def test_checklist_cli_reopens_exact_draft_and_historical_provenance(
     review_db: Database, review_file: Path, reviewer_decision: ReviewRecord
 ) -> None:
