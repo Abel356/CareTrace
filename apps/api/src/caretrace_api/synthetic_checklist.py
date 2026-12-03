@@ -154,7 +154,7 @@ def assign_synthetic_checklist_item(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Draft or show cited evidence for the saved synthetic surveillance review"
+        description="Draft, assign, or show cited evidence for the saved synthetic surveillance review"
     )
     parser.add_argument(
         "--database", required=True, type=Path, help="migrated local SQLite file"
@@ -171,18 +171,28 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("draft", help="save one evidence checklist item")
     commands.add_parser("show", help="read the saved item and citation")
+    assign = commands.add_parser("assign", help="assign the saved checklist item")
+    assign.add_argument(
+        "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
+    )
+    assign.add_argument(
+        "--actor-id", type=UUID, required=True, help="synthetic actor UUID"
+    )
     args = parser.parse_args()
 
     try:
         read_only = args.command == "show"
         database = open_review_database(args.database, read_only=read_only)
         try:
-            operation = (
-                read_synthetic_checklist_item
-                if read_only
-                else draft_synthetic_checklist_item
-            )
-            receipt = operation(database, args.tenant_id, args.assessment_id)
+            scope = (database, args.tenant_id, args.assessment_id)
+            if args.command == "assign":
+                receipt = assign_synthetic_checklist_item(
+                    *scope, owner_id=args.owner_id, actor_id=args.actor_id
+                )
+            elif read_only:
+                receipt = read_synthetic_checklist_item(*scope)
+            else:
+                receipt = draft_synthetic_checklist_item(*scope)
         finally:
             database.dispose()
     except (OSError, SQLAlchemyError):
