@@ -94,26 +94,31 @@ def draft_synthetic_checklist_item(
     return _checklist_receipt(item, saved)
 
 
+def _load_checklist_item(
+    store: WorkflowStore, saved: SyntheticReviewReceipt
+) -> EvidenceChecklistItem:
+    reviewed_id = saved.decision.revised.id
+    item_id = _checklist_item_id(reviewed_id)
+    item = store.get_checklist_item(item_id)
+    if item is None:
+        raise ValueError("no checklist draft for this reviewed assessment")
+    if (
+        item.id != item_id
+        or item.tenant_id != store.tenant_id
+        or item.reviewed_assessment_id != reviewed_id
+        or item.source != saved.obligation.source
+    ):
+        raise ValueError("saved checklist draft does not match the reviewed evidence")
+    return item
+
+
 def read_synthetic_checklist_item(
     database: Database, tenant_id: UUID, original_id: UUID
 ) -> SyntheticChecklistReceipt:
     with database.session() as session:
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
-        reviewed_id = saved.decision.revised.id
-        item_id = _checklist_item_id(reviewed_id)
-        item = store.get_checklist_item(item_id)
-        if item is None:
-            raise ValueError("no checklist draft for this reviewed assessment")
-        if (
-            item.id != item_id
-            or item.tenant_id != tenant_id
-            or item.reviewed_assessment_id != reviewed_id
-            or item.source != saved.obligation.source
-        ):
-            raise ValueError(
-                "saved checklist draft does not match the reviewed evidence"
-            )
+        item = _load_checklist_item(store, saved)
     return _checklist_receipt(item, saved)
 
 
