@@ -1,12 +1,12 @@
 import argparse
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.common import Contract
-from caretrace_contracts.review import EvidenceChecklistItem
+from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem, EvidenceState
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from caretrace_api.database import Database
@@ -28,6 +28,9 @@ class SyntheticChecklistReceipt(Contract):
     source_document: SourceDocument
     source_version: SourceVersion
     source_section: SourceSection
+    assignment_event: AuditEvent | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 def _load_checklist_review(
@@ -55,7 +58,9 @@ def _checklist_item_id(reviewed_assessment_id: UUID) -> UUID:
 
 
 def _checklist_receipt(
-    item: EvidenceChecklistItem, saved: SyntheticReviewReceipt
+    item: EvidenceChecklistItem,
+    saved: SyntheticReviewReceipt,
+    assignment_event: AuditEvent | None = None,
 ) -> SyntheticChecklistReceipt:
     return SyntheticChecklistReceipt(
         item=item,
@@ -64,6 +69,7 @@ def _checklist_receipt(
         source_document=saved.source_document,
         source_version=saved.source_version,
         source_section=saved.source_section,
+        assignment_event=assignment_event,
     )
 
 
@@ -119,7 +125,31 @@ def read_synthetic_checklist_item(
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
         item = _load_checklist_item(store, saved)
-    return _checklist_receipt(item, saved)
+        event = store.get_checklist_assignment(item.id)
+        is_active = item.state is not EvidenceState.NEEDED
+        if is_active != (event is not None):
+            raise ValueError(
+                "saved checklist state does not match its assignment history"
+            )
+    return _checklist_receipt(item, saved, event)
+
+
+def assign_synthetic_checklist_item(
+    database: Database,
+    tenant_id: UUID,
+    original_id: UUID,
+    *,
+    owner_id: UUID,
+    actor_id: UUID,
+) -> SyntheticChecklistReceipt:
+    with database.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        saved = _load_checklist_review(store, original_id)
+        draft = _load_checklist_item(store, saved)
+        item, event = store.assign_checklist_item(
+            draft.id, owner_id, actor_id, datetime.now(UTC), uuid4()
+        )
+    return _checklist_receipt(item, saved, event)
 
 
 def main() -> None:
