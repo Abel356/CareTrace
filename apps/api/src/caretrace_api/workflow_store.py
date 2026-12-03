@@ -171,6 +171,20 @@ class WorkflowStore(ReviewStore):
             )
         return assigned, event
 
+    def get_checklist_assignment(self, item_id: UUID) -> AuditEvent | None:
+        row = (
+            self.session.execute(
+                select(audit_events).where(
+                    audit_events.c.tenant_id == self.tenant_id,
+                    audit_events.c.action == AuditAction.EVIDENCE_ASSIGNED,
+                    audit_events.c.subject_id == item_id,
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return AuditEvent.model_validate(row) if row is not None else None
+
     def record_override(self, decision: ReviewerOverride, event_id: UUID) -> AuditEvent:
         decision = ReviewerOverride.model_validate(decision)
         self._check_tenant(decision.original.tenant_id)
