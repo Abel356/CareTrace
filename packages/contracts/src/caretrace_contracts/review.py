@@ -70,6 +70,7 @@ class EvidenceChecklistItem(Contract):
 class AuditAction(StrEnum):
     ASSESSMENT_DRAFTED = "assessment_drafted"
     COVERAGE_OVERRIDDEN = "coverage_overridden"
+    EVIDENCE_ASSIGNED = "evidence_assigned"
     EVIDENCE_REVIEWED = "evidence_reviewed"
     EXPORT_APPROVED = "export_approved"
 

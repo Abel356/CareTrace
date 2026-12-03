@@ -6,6 +6,7 @@ from caretrace_contracts.review import (
     AuditAction,
     AuditEvent,
     EvidenceChecklistItem,
+    EvidenceState,
     ReviewerOverride,
 )
 from sqlalchemy import (
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Uuid,
     insert,
     select,
+    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -129,6 +131,45 @@ class WorkflowStore(ReviewStore):
             if payload is not None
             else None
         )
+
+    def assign_checklist_item(
+        self,
+        item_id: UUID,
+        owner_id: UUID,
+        actor_id: UUID,
+        occurred_at: datetime,
+        event_id: UUID,
+    ) -> tuple[EvidenceChecklistItem, AuditEvent]:
+        draft = self.get_checklist_item(item_id)
+        if draft is None:
+            raise ValueError("no checklist draft for this tenant and item")
+        self._check_tenant(draft.tenant_id)
+        if draft.state is not EvidenceState.NEEDED or draft.owner_id is not None:
+            raise ValueError("only an unassigned needed checklist item can be assigned")
+        assigned = EvidenceChecklistItem.model_validate(
+            draft.model_copy(
+                update={"owner_id": owner_id, "state": EvidenceState.IN_PROGRESS}
+            )
+        )
+        with self.session.begin_nested():
+            updated_id = self.session.scalar(
+                update(checklist_items)
+                .where(
+                    checklist_items.c.tenant_id == self.tenant_id,
+                    checklist_items.c.id == item_id,
+                    checklist_items.c.payload["state"].as_string()
+                    == EvidenceState.NEEDED,
+                    checklist_items.c.payload["owner_id"].as_string().is_(None),
+                )
+                .values(payload=assigned.model_dump(mode="json"))
+                .returning(checklist_items.c.id)
+            )
+            if updated_id is None:
+                raise ValueError("checklist item changed before assignment")
+            event = self._append_event(
+                event_id, AuditAction.EVIDENCE_ASSIGNED, item_id, occurred_at, actor_id
+            )
+        return assigned, event
 
     def record_override(self, decision: ReviewerOverride, event_id: UUID) -> AuditEvent:
         decision = ReviewerOverride.model_validate(decision)
