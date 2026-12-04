@@ -177,6 +177,27 @@ def assign_synthetic_checklist_item(
     return _checklist_receipt(item, saved, event)
 
 
+def submit_synthetic_checklist_item(
+    database: Database,
+    tenant_id: UUID,
+    original_id: UUID,
+    *,
+    actor_id: UUID,
+    evidence_reference: str,
+) -> SyntheticChecklistReceipt:
+    if evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE:
+        raise ValueError("submission requires the bundled synthetic evidence reference")
+    with database.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        saved = _load_checklist_review(store, original_id)
+        assigned = _load_checklist_item(store, saved)
+        item, event = store.submit_checklist_item(
+            assigned.id, evidence_reference, actor_id, datetime.now(UTC), uuid4()
+        )
+        assignment = store.get_checklist_assignment(item.id)
+    return _checklist_receipt(item, saved, assignment, event)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Draft, assign, or show cited evidence for the saved synthetic surveillance review"
