@@ -327,6 +327,45 @@ def test_failed_submission_audit_rolls_back_evidence_state_and_sequence(
     assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
 
 
+def test_checklist_readback_rejects_a_submitted_item_reset_to_in_progress(
+    review_db: Database, assigned_checklist: SyntheticChecklistReceipt
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    owner = assigned.item.owner_id
+    assert owner is not None
+
+    def submit() -> SyntheticChecklistReceipt:
+        return submit_synthetic_checklist_item(
+            review_db,
+            tenant,
+            original,
+            actor_id=owner,
+            evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+        )
+
+    submitted = submit()
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant,
+                checklist_items.c.id == assigned.item.id,
+            )
+            .values(payload=assigned.item.model_dump(mode="json"))
+        )
+    with pytest.raises(ValueError, match="does not match its submission history"):
+        read_synthetic_checklist_item(review_db, tenant, original)
+    with pytest.raises(ValueError, match="does not match its audit history"):
+        submit()
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert (
+            store.get_checklist_submission(assigned.item.id)
+            == submitted.submission_event
+        )
+
+
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
     review_db: Database,
     review_file: Path,
