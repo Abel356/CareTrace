@@ -244,6 +244,45 @@ def test_only_the_assigned_tenant_and_owner_can_submit_checklist_evidence(
         assert WorkflowStore(session, foreign).list_events() == ()
 
 
+def test_checklist_evidence_can_be_submitted_only_once_after_assignment(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    review, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+    owner = uuid4()
+
+    def submit() -> SyntheticChecklistReceipt:
+        return submit_synthetic_checklist_item(
+            review_db,
+            tenant,
+            original,
+            actor_id=owner,
+            evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+        )
+
+    with pytest.raises(ValueError, match="only an in-progress checklist item"):
+        submit()
+    assert read_synthetic_checklist_item(review_db, tenant, original) == draft
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=owner, actor_id=uuid4()
+    )
+    submitted = submit()
+    with pytest.raises(ValueError, match="only an in-progress checklist item"):
+        submit()
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (
+            review.audit_event,
+            assigned.assignment_event,
+            submitted.submission_event,
+        )
+        assert (
+            WorkflowStore(session, uuid4()).get_checklist_submission(draft.item.id)
+            is None
+        )
+
+
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
     review_db: Database,
     review_file: Path,
