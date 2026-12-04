@@ -54,12 +54,20 @@ class EvidenceChecklistItem(Contract):
     )
     owner_id: UUID | None = None
     state: EvidenceState = EvidenceState.NEEDED
+    evidence_reference: Label | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     review: ReviewRecord | None = None
 
     @model_validator(mode="after")
     def validate_state(self) -> Self:
         if self.state is not EvidenceState.NEEDED and self.owner_id is None:
             raise ValueError("active checklist items require an owner")
+        if self.evidence_reference is not None and self.state in (
+            EvidenceState.NEEDED,
+            EvidenceState.IN_PROGRESS,
+        ):
+            raise ValueError("evidence references require submission for review")
         if (self.review is not None) != (self.state is EvidenceState.REVIEWED):
             raise ValueError(
                 "checklist review details must correspond to the reviewed state"
@@ -71,6 +79,7 @@ class AuditAction(StrEnum):
     ASSESSMENT_DRAFTED = "assessment_drafted"
     COVERAGE_OVERRIDDEN = "coverage_overridden"
     EVIDENCE_ASSIGNED = "evidence_assigned"
+    EVIDENCE_SUBMITTED = "evidence_submitted"
     EVIDENCE_REVIEWED = "evidence_reviewed"
     EXPORT_APPROVED = "export_approved"
 
