@@ -200,7 +200,7 @@ def submit_synthetic_checklist_item(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Draft, assign, or show cited evidence for the saved synthetic surveillance review"
+        description="Manage the cited checklist item for the saved synthetic surveillance review"
     )
     parser.add_argument(
         "--database", required=True, type=Path, help="migrated local SQLite file"
@@ -224,6 +224,13 @@ def main() -> None:
     assign.add_argument(
         "--actor-id", type=UUID, required=True, help="synthetic actor UUID"
     )
+    submit = commands.add_parser("submit", help="submit synthetic evidence for review")
+    submit.add_argument(
+        "--actor-id", type=UUID, required=True, help="assigned synthetic owner UUID"
+    )
+    submit.add_argument(
+        "--evidence-reference", required=True, choices=(SYNTHETIC_EVIDENCE_REFERENCE,)
+    )
     args = parser.parse_args()
 
     try:
@@ -234,6 +241,12 @@ def main() -> None:
             if args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
                     *scope, owner_id=args.owner_id, actor_id=args.actor_id
+                )
+            elif args.command == "submit":
+                receipt = submit_synthetic_checklist_item(
+                    *scope,
+                    actor_id=args.actor_id,
+                    evidence_reference=args.evidence_reference,
                 )
             elif read_only:
                 receipt = read_synthetic_checklist_item(*scope)
