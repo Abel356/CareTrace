@@ -176,11 +176,19 @@ class WorkflowStore(ReviewStore):
         return assigned, event
 
     def get_checklist_assignment(self, item_id: UUID) -> AuditEvent | None:
+        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_ASSIGNED)
+
+    def get_checklist_submission(self, item_id: UUID) -> AuditEvent | None:
+        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_SUBMITTED)
+
+    def _get_checklist_event(
+        self, item_id: UUID, action: AuditAction
+    ) -> AuditEvent | None:
         row = (
             self.session.execute(
                 select(audit_events).where(
                     audit_events.c.tenant_id == self.tenant_id,
-                    audit_events.c.action == AuditAction.EVIDENCE_ASSIGNED,
+                    audit_events.c.action == action,
                     audit_events.c.subject_id == item_id,
                 )
             )
