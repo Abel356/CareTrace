@@ -283,6 +283,50 @@ def test_checklist_evidence_can_be_submitted_only_once_after_assignment(
         )
 
 
+def test_failed_submission_audit_rolls_back_evidence_state_and_sequence(
+    review_db: Database, assigned_checklist: SyntheticChecklistReceipt
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    owner, assignment = assigned.item.owner_id, assigned.assignment_event
+    assert owner is not None and assignment is not None
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_submission AFTER INSERT ON audit_events "
+                "WHEN NEW.action = 'evidence_submitted' "
+                "BEGIN SELECT RAISE(FAIL, 'test submission audit failure'); END"
+            )
+        )
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        history = store.list_events()
+        with pytest.raises(IntegrityError, match="test submission audit failure"):
+            store.submit_checklist_item(
+                assigned.item.id,
+                SYNTHETIC_EVIDENCE_REFERENCE,
+                owner,
+                datetime.now(UTC),
+                uuid4(),
+            )
+        assert store.get_checklist_item(assigned.item.id) == assigned.item
+        assert store.list_events() == history
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+
+    with review_db.engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER reject_test_submission"))
+    submitted = submit_synthetic_checklist_item(
+        review_db,
+        tenant,
+        original,
+        actor_id=owner,
+        evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+    )
+    assert submitted.submission_event is not None
+    assert submitted.submission_event.sequence == assignment.sequence + 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+
+
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
     review_db: Database,
     review_file: Path,
