@@ -22,6 +22,7 @@ from caretrace_api.synthetic_checklist import (
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
     read_synthetic_checklist_item,
+    submit_synthetic_checklist_item,
 )
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
 from caretrace_api.synthetic_review import (
@@ -213,6 +214,34 @@ def test_checklist_cli_requires_the_bundled_evidence_reference(
     assert result.returncode == 2
     assert message in result.stderr
     assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+
+
+def test_only_the_assigned_tenant_and_owner_can_submit_checklist_evidence(
+    review_db: Database, assigned_checklist: SyntheticChecklistReceipt
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    owner = assigned.item.owner_id
+    assert owner is not None
+    foreign = uuid4()
+    for scope, actor, error in (
+        (tenant, uuid4(), "only the assigned owner"),
+        (foreign, owner, "no saved July 1 surveillance override"),
+    ):
+        with pytest.raises(ValueError, match=error):
+            submit_synthetic_checklist_item(
+                review_db,
+                scope,
+                original,
+                actor_id=actor,
+                evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+            )
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+    with review_db.session() as session:
+        assert tuple(
+            event.sequence for event in WorkflowStore(session, tenant).list_events()
+        ) == (1, 2)
+        assert WorkflowStore(session, foreign).list_events() == ()
 
 
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
