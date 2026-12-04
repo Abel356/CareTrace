@@ -1,5 +1,36 @@
 # Progress
 
+## December 4, 2026
+
+- Shipped the `submit` command for the assigned synthetic surveillance
+  checklist item. The owner supplies the bundled fictional protocol reference.
+  The SQLite transaction records the reference, moves the item to
+  `ready_for_review`, and appends the tenant's `evidence_submitted` event. The
+  owner, reviewed assessment, exact historical citation, and provenance
+  remain on the receipt.
+- Ran review, draft, assignment, submission, and read-only `show` as separate
+  processes on a freshly migrated SQLite file. `submit` and `show` returned
+  identical receipts with the owner as actor, UTC time, and tenant audit
+  sequence 3. The saved citation still matches the exact quote and Unicode
+  offsets. Tests covered missing and unknown references, foreign tenants and
+  nonowners, premature and repeated submissions, inconsistent history,
+  simultaneous attempts, and rollback and retry after an audit insert failure.
+- Local verification passed 186 Python tests and 43 web tests, both builds,
+  lint, strict types, private-key and secret scans, both retained snapshot
+  verifiers, and OpenAPI contract drift detection. The local PostgreSQL test
+  was skipped and the existing TestClient deprecation warning remains. The
+  Windows Git hook launcher exited before running, so the configured staged
+  checks ran directly. Hosted CI passed 187 Python tests, including PostgreSQL
+  with pgvector, and all 43 web tests.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/47382460532)
+
+### Checkpoints
+
+Sixteen commits cover the compatible contract, tenant audit readback, atomic
+submission, CLI, regression cases, usage, and this handoff. The single state
+transition supported 16 coherent checkpoints. The December 5 task is to record
+one synthetic human review of the submitted evidence.
+
 ## December 3, 2026
 
 - Shipped an `assign` command for the saved July 1, 2025 synthetic surveillance

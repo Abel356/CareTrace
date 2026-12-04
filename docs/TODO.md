@@ -1,13 +1,13 @@
-# December 4, 2026
+# December 5, 2026
 
-## Submit the assigned surveillance checklist item for review
+## Record a review of the submitted surveillance evidence
 
-Use the saved `in_progress` item in the explicitly selected, migrated local
-SQLite file. Have the assigned synthetic owner record one synthetic evidence
-reference and move the item to `ready_for_review` in one transaction with a
-tenant audit event. Keep the owner, reviewed assessment, and exact historical
-citation on the item.
+Use the saved `ready_for_review` item in the explicitly selected, migrated local
+SQLite file. Record a synthetic reviewer distinct from the evidence owner, a
+reason, and the UTC review time. Move the item to `reviewed` and append a
+tenant `evidence_reviewed` audit event in the same transaction. Preserve the
+submitted reference, owner, reviewed assessment, and exact historical citation.
 
-Verify the reference, state, actor, and audit sequence after a read-only reopen.
-Reject foreign tenants, a different actor, missing evidence, and repeated
-submissions. Verify that a failed audit write leaves the item and history intact.
+Verify the review record and audit sequence after a read-only reopen. Reject
+foreign tenants, owner self-review, unsubmitted items, and repeat reviews.
+Verify that a failed audit write leaves the submission and history intact.
