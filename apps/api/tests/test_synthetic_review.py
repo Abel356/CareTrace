@@ -17,6 +17,7 @@ from caretrace_api.database import Database
 from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
 from caretrace_api.synthetic_checklist import (
+    SYNTHETIC_EVIDENCE_REFERENCE,
     SyntheticChecklistReceipt,
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
@@ -106,6 +107,79 @@ def saved_checklist(
     return review, draft_synthetic_checklist_item(
         review_db, review.policy.tenant_id, original_id
     )
+
+
+@pytest.fixture
+def assigned_checklist(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> SyntheticChecklistReceipt:
+    _, draft = saved_checklist
+    return assign_synthetic_checklist_item(
+        review_db,
+        draft.item.tenant_id,
+        draft.original_assessment_id,
+        owner_id=uuid4(),
+        actor_id=uuid4(),
+    )
+
+
+def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
+    review_db: Database,
+    review_file: Path,
+    assigned_checklist: SyntheticChecklistReceipt,
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    owner, assignment = assigned.item.owner_id, assigned.assignment_event
+    assert owner is not None and assignment is not None
+    scope = ("--tenant-id", str(tenant), "--assessment-id", str(original))
+    started = datetime.now(UTC)
+    result = run_review(
+        review_file,
+        *scope,
+        "submit",
+        "--actor-id",
+        str(owner),
+        "--evidence-reference",
+        SYNTHETIC_EVIDENCE_REFERENCE,
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 0, result.stderr
+    submitted = SyntheticChecklistReceipt.model_validate_json(result.stdout)
+    shown = run_review(review_file, *scope, "show", module="synthetic_checklist")
+    assert shown.returncode == 0, shown.stderr
+    assert shown.stdout == result.stdout
+
+    submission = submitted.submission_event
+    assert submission is not None
+    assert submission.action is AuditAction.EVIDENCE_SUBMITTED
+    assert submission.sequence == assignment.sequence + 1 == 3
+    assert (submission.tenant_id, submission.subject_id, submission.actor_id) == (
+        tenant,
+        assigned.item.id,
+        owner,
+    )
+    assert started <= submission.occurred_at <= datetime.now(UTC)
+    assert submitted == assigned.model_copy(
+        update={
+            "item": assigned.item.model_copy(
+                update={
+                    "state": EvidenceState.READY_FOR_REVIEW,
+                    "evidence_reference": SYNTHETIC_EVIDENCE_REFERENCE,
+                }
+            ),
+            "submission_event": submission,
+        }
+    )
+    review = read_synthetic_override(review_db, original)
+    assert review is not None
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == (
+            review.audit_event,
+            assignment,
+            submission,
+        )
 
 
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
