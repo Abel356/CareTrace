@@ -366,6 +366,51 @@ def test_checklist_readback_rejects_a_submitted_item_reset_to_in_progress(
         )
 
 
+def test_concurrent_submissions_commit_one_evidence_reference_and_event(
+    review_db: Database, assigned_checklist: SyntheticChecklistReceipt
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    owner = assigned.item.owner_id
+    assert owner is not None
+    before_update = Barrier(2, timeout=10)
+
+    def synchronize_updates(
+        _conn: object, _cursor: object, sql: str, *_args: object
+    ) -> None:
+        if sql.startswith("UPDATE checklist_items"):
+            before_update.wait()
+
+    def submit(actor_id: UUID) -> SyntheticChecklistReceipt | None:
+        try:
+            return submit_synthetic_checklist_item(
+                review_db,
+                tenant,
+                original,
+                actor_id=actor_id,
+                evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+            )
+        except OperationalError as exc:
+            assert "database is locked" in str(exc.orig)
+        except ValueError as exc:
+            assert str(exc) == "checklist item changed before evidence submission"
+        return None
+
+    event.listen(review_db.engine, "before_cursor_execute", synchronize_updates)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = list(executor.map(submit, (owner, owner)))
+    finally:
+        event.remove(review_db.engine, "before_cursor_execute", synchronize_updates)
+    submitted = [receipt for receipt in attempts if receipt is not None]
+    assert len(submitted) == 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted[0]
+    with review_db.session() as session:
+        history = WorkflowStore(session, tenant).list_events()
+        assert len(history) == 3
+        assert history[1:] == (assigned.assignment_event, submitted[0].submission_event)
+
+
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
     review_db: Database,
     review_file: Path,
