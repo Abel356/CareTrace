@@ -20,6 +20,8 @@ from caretrace_api.synthetic_review import (
 )
 from caretrace_api.workflow_store import WorkflowStore
 
+SYNTHETIC_EVIDENCE_REFERENCE = "synthetic-surveillance-protocol-v1"
+
 
 class SyntheticChecklistReceipt(Contract):
     item: EvidenceChecklistItem
@@ -29,6 +31,9 @@ class SyntheticChecklistReceipt(Contract):
     source_version: SourceVersion
     source_section: SourceSection
     assignment_event: AuditEvent | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    submission_event: AuditEvent | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
@@ -61,6 +66,7 @@ def _checklist_receipt(
     item: EvidenceChecklistItem,
     saved: SyntheticReviewReceipt,
     assignment_event: AuditEvent | None = None,
+    submission_event: AuditEvent | None = None,
 ) -> SyntheticChecklistReceipt:
     return SyntheticChecklistReceipt(
         item=item,
@@ -70,6 +76,7 @@ def _checklist_receipt(
         source_version=saved.source_version,
         source_section=saved.source_section,
         assignment_event=assignment_event,
+        submission_event=submission_event,
     )
 
 
@@ -125,13 +132,31 @@ def read_synthetic_checklist_item(
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
         item = _load_checklist_item(store, saved)
-        event = store.get_checklist_assignment(item.id)
+        assignment = store.get_checklist_assignment(item.id)
         is_active = item.state is not EvidenceState.NEEDED
-        if is_active != (event is not None):
+        if is_active != (assignment is not None):
             raise ValueError(
                 "saved checklist state does not match its assignment history"
             )
-    return _checklist_receipt(item, saved, event)
+        submission = store.get_checklist_submission(item.id)
+        was_submitted = item.state in (
+            EvidenceState.READY_FOR_REVIEW,
+            EvidenceState.REVIEWED,
+        )
+        if was_submitted != (submission is not None) or (
+            submission is not None
+            and (
+                item.evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE
+                or submission.actor_id != item.owner_id
+                or assignment is None
+                or submission.sequence <= assignment.sequence
+                or submission.occurred_at < assignment.occurred_at
+            )
+        ):
+            raise ValueError(
+                "saved checklist state does not match its submission history"
+            )
+    return _checklist_receipt(item, saved, assignment, submission)
 
 
 def assign_synthetic_checklist_item(
