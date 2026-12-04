@@ -182,6 +182,39 @@ def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
         )
 
 
+@pytest.mark.parametrize(
+    ("evidence_args", "message"),
+    [
+        ((), "required: --evidence-reference"),
+        (("--evidence-reference", "unknown-protocol"), "invalid choice"),
+    ],
+)
+def test_checklist_cli_requires_the_bundled_evidence_reference(
+    review_db: Database,
+    review_file: Path,
+    assigned_checklist: SyntheticChecklistReceipt,
+    evidence_args: tuple[str, ...],
+    message: str,
+) -> None:
+    assigned = assigned_checklist
+    tenant, original = assigned.item.tenant_id, assigned.original_assessment_id
+    result = run_review(
+        review_file,
+        "--tenant-id",
+        str(tenant),
+        "--assessment-id",
+        str(original),
+        "submit",
+        "--actor-id",
+        str(assigned.item.owner_id),
+        *evidence_args,
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+
+
 def test_checklist_cli_assigns_and_reopens_the_same_audited_item(
     review_db: Database,
     review_file: Path,
