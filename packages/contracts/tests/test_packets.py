@@ -157,6 +157,25 @@ def test_reviewed_checklist_items_require_an_owner_and_review(
     )
 
 
+def test_evidence_reference_preserves_legacy_packet_payloads(
+    packet: PacketContent,
+) -> None:
+    item = packet.checklist[0].model_copy(
+        update={"state": EvidenceState.READY_FOR_REVIEW, "owner_id": uuid4()}
+    )
+    legacy = packet.model_copy(update={"checklist": (item,)})
+    payload = legacy.model_dump(mode="json")
+    assert "evidence_reference" not in payload["checklist"][0]
+    assert (
+        PacketContent.model_validate(payload).content_sha256()
+        == legacy.content_sha256()
+    )
+    payload["checklist"][0]["evidence_reference"] = "synthetic-protocol-v1"
+    submitted = PacketContent.model_validate(payload)
+    assert submitted.checklist[0].evidence_reference == "synthetic-protocol-v1"
+    assert submitted.content_sha256() != legacy.content_sha256()
+
+
 def test_override_preserves_assessment_scope(reviewer: ReviewRecord) -> None:
     original = CoverageAssessment(
         id=uuid4(),
