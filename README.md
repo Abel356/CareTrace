@@ -180,6 +180,25 @@ reviewed assessment and exact citation. Both commands return `assignment_event`
 with the actor UUID, UTC timestamp, and tenant audit sequence. Repeating the
 assignment returns an error and preserves the first owner and audit event.
 
+### Submit synthetic evidence for review
+
+Use the owner UUID from the assignment and the bundled fictional protocol
+reference `synthetic-surveillance-protocol-v1`.
+
+```powershell
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  submit --actor-id $owner --evidence-reference synthetic-surveillance-protocol-v1
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment show
+```
+
+The receipt shows `ready_for_review`, the reference, the original assignment,
+and `submission_event` with the owner as actor, UTC time, and tenant audit
+sequence. The reviewed assessment and exact historical citation travel with the
+item. A separate `show` reopens the same receipt read-only. Each assigned item
+accepts one submission and is ready for a reviewer to assess the evidence.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
