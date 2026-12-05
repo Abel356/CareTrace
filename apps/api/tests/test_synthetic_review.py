@@ -3,7 +3,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from shutil import copytree
 from threading import Barrier
@@ -363,14 +363,10 @@ def test_evidence_review_rejects_a_decision_older_than_the_submission(
 ) -> None:
     submitted = submitted_checklist
     tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
-    assert submitted.assignment_event is not None
     assert submitted.submission_event is not None
-    assert (
-        submitted.assignment_event.occurred_at < submitted.submission_event.occurred_at
-    )
     backdated = ReviewRecord(
         reviewer_id=uuid4(),
-        reviewed_at=submitted.assignment_event.occurred_at,
+        reviewed_at=submitted.submission_event.occurred_at - timedelta(seconds=1),
         reason="Synthetic reason.",
     )
     with pytest.raises(ValueError, match="review cannot precede submission"):
@@ -405,6 +401,37 @@ def test_reviewed_checklist_cannot_be_read_or_reviewed_after_a_state_reset(
         store = WorkflowStore(session, tenant)
         assert store.list_events()[-1] == reviewed.review_event
         assert len(store.list_events()) == 4
+
+
+@pytest.mark.parametrize("changed_field", ["reviewer_id", "reviewed_at"])
+def test_review_readback_rejects_inconsistent_audit_actor_or_time(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+    changed_field: str,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic reason."
+    )
+    reviewed = review_synthetic_checklist_item(review_db, tenant, original, review)
+    changes = {
+        "reviewer_id": uuid4(),
+        "reviewed_at": review.reviewed_at + timedelta(seconds=1),
+    }
+    changed_review = review.model_copy(update={changed_field: changes[changed_field]})
+    altered_item = reviewed.item.model_copy(update={"review": changed_review})
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant,
+                checklist_items.c.id == reviewed.item.id,
+            )
+            .values(payload=altered_item.model_dump(mode="json"))
+        )
+    with pytest.raises(ValueError, match="does not match its review history"):
+        read_synthetic_checklist_item(review_db, tenant, original)
 
 
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
