@@ -36,6 +36,9 @@ class SyntheticChecklistReceipt(Contract):
     submission_event: AuditEvent | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    review_event: AuditEvent | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 def _load_checklist_review(
@@ -67,6 +70,7 @@ def _checklist_receipt(
     saved: SyntheticReviewReceipt,
     assignment_event: AuditEvent | None = None,
     submission_event: AuditEvent | None = None,
+    review_event: AuditEvent | None = None,
 ) -> SyntheticChecklistReceipt:
     return SyntheticChecklistReceipt(
         item=item,
@@ -77,6 +81,7 @@ def _checklist_receipt(
         source_section=saved.source_section,
         assignment_event=assignment_event,
         submission_event=submission_event,
+        review_event=review_event,
     )
 
 
@@ -140,7 +145,22 @@ def read_synthetic_checklist_item(
             raise ValueError(
                 "saved checklist state does not match its submission history"
             )
-    return _checklist_receipt(item, saved, assignment, submission)
+        review = item.review
+        review_event = store.get_checklist_review(item.id)
+        if (review is None) != (review_event is None) or (
+            review is not None
+            and review_event is not None
+            and (
+                review.reviewer_id == item.owner_id
+                or review.reviewer_id != review_event.actor_id
+                or review.reviewed_at != review_event.occurred_at
+                or submission is None
+                or review_event.sequence <= submission.sequence
+                or review_event.occurred_at < submission.occurred_at
+            )
+        ):
+            raise ValueError("saved checklist state does not match its review history")
+    return _checklist_receipt(item, saved, assignment, submission, review_event)
 
 
 def assign_synthetic_checklist_item(

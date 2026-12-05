@@ -233,6 +233,9 @@ class WorkflowStore(ReviewStore):
     def get_checklist_submission(self, item_id: UUID) -> AuditEvent | None:
         return self._get_checklist_event(item_id, AuditAction.EVIDENCE_SUBMITTED)
 
+    def get_checklist_review(self, item_id: UUID) -> AuditEvent | None:
+        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_REVIEWED)
+
     def get_checklist_submission_history(
         self, item: EvidenceChecklistItem
     ) -> tuple[AuditEvent | None, AuditEvent | None]:
