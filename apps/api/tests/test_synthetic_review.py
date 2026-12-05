@@ -322,6 +322,41 @@ def test_checklist_evidence_can_be_reviewed_only_once_after_submission(
         )
 
 
+def test_failed_evidence_review_audit_rolls_back_item_and_sequence(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic reason."
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_review AFTER INSERT ON audit_events "
+                "WHEN NEW.action = 'evidence_reviewed' "
+                "BEGIN SELECT RAISE(FAIL, 'test evidence review audit failure'); END"
+            )
+        )
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        history = store.list_events()
+        with pytest.raises(IntegrityError, match="test evidence review audit failure"):
+            store.review_checklist_item(submitted.item.id, review, uuid4())
+        assert store.get_checklist_item(submitted.item.id) == submitted.item
+        assert store.list_events() == history
+        assert store.get_checklist_review(submitted.item.id) is None
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+
+    with review_db.engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER reject_test_review"))
+    reviewed = review_synthetic_checklist_item(review_db, tenant, original, review)
+    assert reviewed.review_event is not None
+    assert reviewed.review_event.sequence == history[-1].sequence + 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == reviewed
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
