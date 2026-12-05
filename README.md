@@ -199,6 +199,27 @@ sequence. The reviewed assessment and exact historical citation travel with the
 item. A separate `show` reopens the same receipt read-only. Each assigned item
 accepts one submission and is ready for a reviewer to assess the evidence.
 
+### Record a review of the submitted evidence
+
+Use a synthetic reviewer UUID distinct from the owner and give a reason for
+the review.
+
+```powershell
+$reviewer = [guid]::NewGuid().ToString()
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  review --reviewer-id $reviewer --reason "Checked the fictional protocol against the cited provision."
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment show
+```
+
+Both commands return the same `reviewed` item with its submitted reference,
+original assignment, exact citation, and provenance. The item records the
+reviewer, reason, and UTC time. Its `review_event` records the reviewer and
+tenant audit sequence. A repeated review returns an error and preserves the
+first decision. The receipt records an evidence review for the synthetic
+workflow.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
