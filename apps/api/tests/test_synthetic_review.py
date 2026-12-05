@@ -434,6 +434,36 @@ def test_review_readback_rejects_inconsistent_audit_actor_or_time(
         read_synthetic_checklist_item(review_db, tenant, original)
 
 
+def test_checklist_review_rejects_a_replaced_submission_reference(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    altered_item = submitted.item.model_copy(
+        update={"evidence_reference": "other-protocol"}
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant,
+                checklist_items.c.id == submitted.item.id,
+            )
+            .values(payload=altered_item.model_dump(mode="json"))
+        )
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic reason."
+    )
+    with pytest.raises(ValueError, match="does not match its submission history"):
+        review_synthetic_checklist_item(review_db, tenant, original, review)
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert store.get_checklist_item(submitted.item.id) == altered_item
+        assert store.get_checklist_review(submitted.item.id) is None
+        assert store.list_events()[-1] == submitted.submission_event
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
