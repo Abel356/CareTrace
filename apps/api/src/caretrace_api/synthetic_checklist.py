@@ -250,6 +250,11 @@ def main() -> None:
     submit.add_argument(
         "--evidence-reference", required=True, choices=(SYNTHETIC_EVIDENCE_REFERENCE,)
     )
+    review = commands.add_parser("review", help="record a review of submitted evidence")
+    review.add_argument(
+        "--reviewer-id", type=UUID, required=True, help="synthetic reviewer UUID"
+    )
+    review.add_argument("--reason", required=True, help="synthetic review reason")
     args = parser.parse_args()
 
     try:
@@ -266,6 +271,15 @@ def main() -> None:
                     *scope,
                     actor_id=args.actor_id,
                     evidence_reference=args.evidence_reference,
+                )
+            elif args.command == "review":
+                receipt = review_synthetic_checklist_item(
+                    *scope,
+                    ReviewRecord(
+                        reviewer_id=args.reviewer_id,
+                        reviewed_at=datetime.now(UTC),
+                        reason=args.reason,
+                    ),
                 )
             elif read_only:
                 receipt = read_synthetic_checklist_item(*scope)
