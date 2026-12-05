@@ -464,6 +464,57 @@ def test_checklist_review_rejects_a_replaced_submission_reference(
         assert store.list_events()[-1] == submitted.submission_event
 
 
+def test_concurrent_checklist_reviews_commit_one_decision_and_event(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    before_update = Barrier(2, timeout=10)
+
+    def synchronize_updates(
+        _conn: object, _cursor: object, sql: str, *_args: object
+    ) -> None:
+        if sql.startswith("UPDATE checklist_items"):
+            before_update.wait()
+
+    def review(reviewer_id: UUID) -> SyntheticChecklistReceipt | None:
+        try:
+            return review_synthetic_checklist_item(
+                review_db,
+                tenant,
+                original,
+                ReviewRecord(
+                    reviewer_id=reviewer_id,
+                    reviewed_at=datetime.now(UTC),
+                    reason="Synthetic reason.",
+                ),
+            )
+        except OperationalError as exc:
+            assert "database is locked" in str(exc.orig)
+        except ValueError as exc:
+            assert str(exc) == "checklist item changed before evidence review"
+        return None
+
+    event.listen(review_db.engine, "before_cursor_execute", synchronize_updates)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = list(executor.map(review, (uuid4(), uuid4())))
+    finally:
+        event.remove(review_db.engine, "before_cursor_execute", synchronize_updates)
+    winners = [receipt for receipt in attempts if receipt is not None]
+    assert len(winners) == 1
+    assert read_synthetic_checklist_item(review_db, tenant, original) == winners[0]
+    with review_db.session() as session:
+        history = WorkflowStore(session, tenant).list_events()
+        assert len(history) == 4
+        assert history[1:] == (
+            submitted.assignment_event,
+            submitted.submission_event,
+            winners[0].review_event,
+        )
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
