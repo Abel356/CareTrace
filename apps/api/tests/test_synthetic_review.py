@@ -204,6 +204,42 @@ def test_checklist_cli_records_and_reopens_the_same_evidence_review(
         assert tuple(event.sequence for event in events) == (1, 2, 3, 4)
 
 
+@pytest.mark.parametrize(
+    ("review_args", "message"),
+    [
+        (("--reviewer-id", str(UUID(int=1))), "required: --reason"),
+        (("--reason", "Synthetic reason."), "required: --reviewer-id"),
+        (("--reviewer-id", str(UUID(int=1)), "--reason", " "), "at least 1 character"),
+        (("--reviewer-id", "invalid", "--reason", "Synthetic reason."), "invalid UUID"),
+    ],
+)
+def test_checklist_cli_requires_a_reviewer_and_nonblank_reason(
+    review_db: Database,
+    review_file: Path,
+    submitted_checklist: SyntheticChecklistReceipt,
+    review_args: tuple[str, ...],
+    message: str,
+) -> None:
+    tenant = submitted_checklist.item.tenant_id
+    original = submitted_checklist.original_assessment_id
+    result = run_review(
+        review_file,
+        "--tenant-id",
+        str(tenant),
+        "--assessment-id",
+        str(original),
+        "review",
+        *review_args,
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert (
+        read_synthetic_checklist_item(review_db, tenant, original)
+        == submitted_checklist
+    )
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
