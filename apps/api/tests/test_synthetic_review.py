@@ -269,6 +269,59 @@ def test_foreign_tenant_and_owner_cannot_review_checklist_evidence(
         assert WorkflowStore(session, foreign).list_events() == ()
 
 
+def test_checklist_evidence_can_be_reviewed_only_once_after_submission(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    assessment, draft = saved_checklist
+    tenant, original = draft.item.tenant_id, draft.original_assessment_id
+
+    def review() -> SyntheticChecklistReceipt:
+        return review_synthetic_checklist_item(
+            review_db,
+            tenant,
+            original,
+            ReviewRecord(
+                reviewer_id=uuid4(),
+                reviewed_at=datetime.now(UTC),
+                reason="Synthetic reason.",
+            ),
+        )
+
+    with pytest.raises(ValueError, match="only submitted checklist evidence"):
+        review()
+    assert read_synthetic_checklist_item(review_db, tenant, original) == draft
+    owner = uuid4()
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=owner, actor_id=uuid4()
+    )
+    with pytest.raises(ValueError, match="only submitted checklist evidence"):
+        review()
+    assert read_synthetic_checklist_item(review_db, tenant, original) == assigned
+    submitted = submit_synthetic_checklist_item(
+        review_db,
+        tenant,
+        original,
+        actor_id=owner,
+        evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+    )
+    reviewed = review()
+    with pytest.raises(ValueError, match="only submitted checklist evidence"):
+        review()
+    assert read_synthetic_checklist_item(review_db, tenant, original) == reviewed
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert store.list_events() == (
+            assessment.audit_event,
+            assigned.assignment_event,
+            submitted.submission_event,
+            reviewed.review_event,
+        )
+        assert (
+            WorkflowStore(session, uuid4()).get_checklist_review(draft.item.id) is None
+        )
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
