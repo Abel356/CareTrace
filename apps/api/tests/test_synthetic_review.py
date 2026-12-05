@@ -125,6 +125,85 @@ def assigned_checklist(
     )
 
 
+@pytest.fixture
+def submitted_checklist(
+    review_db: Database, assigned_checklist: SyntheticChecklistReceipt
+) -> SyntheticChecklistReceipt:
+    item = assigned_checklist.item
+    assert item.owner_id is not None
+    return submit_synthetic_checklist_item(
+        review_db,
+        item.tenant_id,
+        assigned_checklist.original_assessment_id,
+        actor_id=item.owner_id,
+        evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+    )
+
+
+def test_checklist_cli_records_and_reopens_the_same_evidence_review(
+    review_db: Database,
+    review_file: Path,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    scope = ("--tenant-id", str(tenant), "--assessment-id", str(original))
+    reviewer = uuid4()
+    reason = "Synthetic surveillance protocol checked against the cited provision."
+    started = datetime.now(UTC)
+    result = run_review(
+        review_file,
+        *scope,
+        "review",
+        "--reviewer-id",
+        str(reviewer),
+        "--reason",
+        reason,
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 0, result.stderr
+    shown = run_review(review_file, *scope, "show", module="synthetic_checklist")
+    assert shown.returncode == 0, shown.stderr
+    assert shown.stdout == result.stdout
+    reviewed = SyntheticChecklistReceipt.model_validate_json(shown.stdout)
+    audit = reviewed.review_event
+    assert audit is not None
+    assert audit.action is AuditAction.EVIDENCE_REVIEWED
+    assert (audit.tenant_id, audit.subject_id, audit.actor_id) == (
+        tenant,
+        submitted.item.id,
+        reviewer,
+    )
+    assert started <= audit.occurred_at <= datetime.now(UTC)
+    assert audit.occurred_at.utcoffset() == UTC.utcoffset(None)
+    assert reviewed == submitted.model_copy(
+        update={
+            "item": submitted.item.model_copy(
+                update={
+                    "state": EvidenceState.REVIEWED,
+                    "review": ReviewRecord(
+                        reviewer_id=reviewer,
+                        reviewed_at=audit.occurred_at,
+                        reason=reason,
+                    ),
+                }
+            ),
+            "review_event": audit,
+        }
+    )
+    assessment = read_synthetic_override(review_db, original)
+    assert assessment is not None
+    with review_db.session() as session:
+        events = WorkflowStore(session, tenant).list_events()
+        assert events == (
+            assessment.audit_event,
+            submitted.assignment_event,
+            submitted.submission_event,
+            audit,
+        )
+        assert tuple(event.sequence for event in events) == (1, 2, 3, 4)
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
