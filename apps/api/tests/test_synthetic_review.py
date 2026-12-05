@@ -357,6 +357,27 @@ def test_failed_evidence_review_audit_rolls_back_item_and_sequence(
     assert read_synthetic_checklist_item(review_db, tenant, original) == reviewed
 
 
+def test_evidence_review_rejects_a_decision_older_than_the_submission(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    assert submitted.assignment_event is not None
+    assert submitted.submission_event is not None
+    assert (
+        submitted.assignment_event.occurred_at < submitted.submission_event.occurred_at
+    )
+    backdated = ReviewRecord(
+        reviewer_id=uuid4(),
+        reviewed_at=submitted.assignment_event.occurred_at,
+        reason="Synthetic reason.",
+    )
+    with pytest.raises(ValueError, match="review cannot precede submission"):
+        review_synthetic_checklist_item(review_db, tenant, original, backdated)
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
