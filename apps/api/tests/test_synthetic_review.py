@@ -378,6 +378,35 @@ def test_evidence_review_rejects_a_decision_older_than_the_submission(
     assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
 
 
+def test_reviewed_checklist_cannot_be_read_or_reviewed_after_a_state_reset(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic reason."
+    )
+    reviewed = review_synthetic_checklist_item(review_db, tenant, original, review)
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant,
+                checklist_items.c.id == submitted.item.id,
+            )
+            .values(payload=submitted.item.model_dump(mode="json"))
+        )
+    with pytest.raises(ValueError, match="does not match its review history"):
+        read_synthetic_checklist_item(review_db, tenant, original)
+    with pytest.raises(ValueError, match="does not match its review history"):
+        review_synthetic_checklist_item(review_db, tenant, original, review)
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert store.list_events()[-1] == reviewed.review_event
+        assert len(store.list_events()) == 4
+
+
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
     review_db: Database,
     review_file: Path,
