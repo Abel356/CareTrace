@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
+from caretrace_contracts.assessment import ReviewRecord
 from caretrace_contracts.common import Contract
 from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
@@ -130,37 +131,40 @@ def _load_checklist_item(
     return item
 
 
+def _read_checklist_receipt(
+    store: WorkflowStore, saved: SyntheticReviewReceipt, item: EvidenceChecklistItem
+) -> SyntheticChecklistReceipt:
+    assignment, submission = store.get_checklist_submission_history(item)
+    if (
+        submission is not None
+        and item.evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE
+    ):
+        raise ValueError("saved checklist state does not match its submission history")
+    review = item.review
+    review_event = store.get_checklist_review(item.id)
+    if (review is None) != (review_event is None) or (
+        review is not None
+        and review_event is not None
+        and (
+            review.reviewer_id == item.owner_id
+            or review.reviewer_id != review_event.actor_id
+            or review.reviewed_at != review_event.occurred_at
+            or submission is None
+            or review_event.sequence <= submission.sequence
+            or review_event.occurred_at < submission.occurred_at
+        )
+    ):
+        raise ValueError("saved checklist state does not match its review history")
+    return _checklist_receipt(item, saved, assignment, submission, review_event)
+
+
 def read_synthetic_checklist_item(
     database: Database, tenant_id: UUID, original_id: UUID
 ) -> SyntheticChecklistReceipt:
     with database.session() as session:
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
-        item = _load_checklist_item(store, saved)
-        assignment, submission = store.get_checklist_submission_history(item)
-        if (
-            submission is not None
-            and item.evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE
-        ):
-            raise ValueError(
-                "saved checklist state does not match its submission history"
-            )
-        review = item.review
-        review_event = store.get_checklist_review(item.id)
-        if (review is None) != (review_event is None) or (
-            review is not None
-            and review_event is not None
-            and (
-                review.reviewer_id == item.owner_id
-                or review.reviewer_id != review_event.actor_id
-                or review.reviewed_at != review_event.occurred_at
-                or submission is None
-                or review_event.sequence <= submission.sequence
-                or review_event.occurred_at < submission.occurred_at
-            )
-        ):
-            raise ValueError("saved checklist state does not match its review history")
-    return _checklist_receipt(item, saved, assignment, submission, review_event)
+        return _read_checklist_receipt(store, saved, _load_checklist_item(store, saved))
 
 
 def assign_synthetic_checklist_item(
@@ -200,6 +204,17 @@ def submit_synthetic_checklist_item(
         )
         assignment = store.get_checklist_assignment(item.id)
     return _checklist_receipt(item, saved, assignment, event)
+
+
+def review_synthetic_checklist_item(
+    database: Database, tenant_id: UUID, original_id: UUID, review: ReviewRecord
+) -> SyntheticChecklistReceipt:
+    with database.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        saved = _load_checklist_review(store, original_id)
+        submitted = _load_checklist_item(store, saved)
+        reviewed, _ = store.review_checklist_item(submitted.id, review, uuid4())
+        return _read_checklist_receipt(store, saved, reviewed)
 
 
 def main() -> None:
