@@ -22,6 +22,7 @@ from caretrace_api.synthetic_checklist import (
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
     read_synthetic_checklist_item,
+    review_synthetic_checklist_item,
     submit_synthetic_checklist_item,
 )
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
@@ -238,6 +239,34 @@ def test_checklist_cli_requires_a_reviewer_and_nonblank_reason(
         read_synthetic_checklist_item(review_db, tenant, original)
         == submitted_checklist
     )
+
+
+def test_foreign_tenant_and_owner_cannot_review_checklist_evidence(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+) -> None:
+    submitted = submitted_checklist
+    tenant, original = submitted.item.tenant_id, submitted.original_assessment_id
+    owner = submitted.item.owner_id
+    assert owner is not None
+    foreign = uuid4()
+    with review_db.session() as session:
+        history = WorkflowStore(session, tenant).list_events()
+    for scope, reviewer, error in (
+        (tenant, owner, "reviewer must differ from the owner"),
+        (foreign, uuid4(), "no saved July 1 surveillance override"),
+    ):
+        review = ReviewRecord(
+            reviewer_id=reviewer,
+            reviewed_at=datetime.now(UTC),
+            reason="Synthetic reason.",
+        )
+        with pytest.raises(ValueError, match=error):
+            review_synthetic_checklist_item(review_db, scope, original, review)
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+    with review_db.session() as session:
+        assert WorkflowStore(session, tenant).list_events() == history
+        assert WorkflowStore(session, foreign).list_events() == ()
 
 
 def test_checklist_cli_submits_and_reopens_the_same_audited_evidence(
