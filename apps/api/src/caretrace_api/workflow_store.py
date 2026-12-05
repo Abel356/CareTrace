@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from caretrace_contracts.assessment import ReviewRecord
 from caretrace_contracts.packets import ApprovedPacket
 from caretrace_contracts.review import (
     AuditAction,
@@ -226,6 +227,51 @@ class WorkflowStore(ReviewStore):
                 event_id, AuditAction.EVIDENCE_SUBMITTED, item_id, occurred_at, actor_id
             )
         return submitted, event
+
+    def review_checklist_item(
+        self, item_id: UUID, review: ReviewRecord, event_id: UUID
+    ) -> tuple[EvidenceChecklistItem, AuditEvent]:
+        item = self.get_checklist_item(item_id)
+        if item is None or item.state is not EvidenceState.READY_FOR_REVIEW:
+            raise ValueError("only submitted checklist evidence can be reviewed")
+        self._check_tenant(item.tenant_id)
+        review = ReviewRecord.model_validate(review)
+        if review.reviewer_id == item.owner_id:
+            raise ValueError("the evidence reviewer must differ from the owner")
+        _, submission = self.get_checklist_submission_history(item)
+        if submission is None or self.get_checklist_review(item_id) is not None:
+            raise ValueError("saved checklist state does not match its review history")
+        if review.reviewed_at < submission.occurred_at:
+            raise ValueError("evidence review cannot precede submission")
+        reviewed = EvidenceChecklistItem.model_validate(
+            item.model_copy(update={"state": EvidenceState.REVIEWED, "review": review})
+        )
+        with self.session.begin_nested():
+            updated_id = self.session.scalar(
+                update(checklist_items)
+                .where(
+                    checklist_items.c.tenant_id == self.tenant_id,
+                    checklist_items.c.id == item_id,
+                    checklist_items.c.payload["state"].as_string()
+                    == EvidenceState.READY_FOR_REVIEW,
+                    checklist_items.c.payload["owner_id"].as_string()
+                    == str(item.owner_id),
+                    checklist_items.c.payload["evidence_reference"].as_string()
+                    == item.evidence_reference,
+                )
+                .values(payload=reviewed.model_dump(mode="json"))
+                .returning(checklist_items.c.id)
+            )
+            if updated_id is None:
+                raise ValueError("checklist item changed before evidence review")
+            event = self._append_event(
+                event_id,
+                AuditAction.EVIDENCE_REVIEWED,
+                item_id,
+                review.reviewed_at,
+                review.reviewer_id,
+            )
+        return reviewed, event
 
     def get_checklist_assignment(self, item_id: UUID) -> AuditEvent | None:
         return self._get_checklist_event(item_id, AuditAction.EVIDENCE_ASSIGNED)
