@@ -233,6 +233,35 @@ class WorkflowStore(ReviewStore):
     def get_checklist_submission(self, item_id: UUID) -> AuditEvent | None:
         return self._get_checklist_event(item_id, AuditAction.EVIDENCE_SUBMITTED)
 
+    def get_checklist_submission_history(
+        self, item: EvidenceChecklistItem
+    ) -> tuple[AuditEvent | None, AuditEvent | None]:
+        self._check_tenant(item.tenant_id)
+        assignment = self.get_checklist_assignment(item.id)
+        if (item.state is not EvidenceState.NEEDED) != (assignment is not None):
+            raise ValueError(
+                "saved checklist state does not match its assignment history"
+            )
+        submission = self.get_checklist_submission(item.id)
+        was_submitted = item.state in (
+            EvidenceState.READY_FOR_REVIEW,
+            EvidenceState.REVIEWED,
+        )
+        if was_submitted != (submission is not None) or (
+            submission is not None
+            and (
+                item.evidence_reference is None
+                or submission.actor_id != item.owner_id
+                or assignment is None
+                or submission.sequence <= assignment.sequence
+                or submission.occurred_at < assignment.occurred_at
+            )
+        ):
+            raise ValueError(
+                "saved checklist state does not match its submission history"
+            )
+        return assignment, submission
+
     def _get_checklist_event(
         self, item_id: UUID, action: AuditAction
     ) -> AuditEvent | None:

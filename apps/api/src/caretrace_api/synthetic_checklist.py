@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.common import Contract
-from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem, EvidenceState
+from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
 from pydantic import Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -132,26 +132,10 @@ def read_synthetic_checklist_item(
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
         item = _load_checklist_item(store, saved)
-        assignment = store.get_checklist_assignment(item.id)
-        is_active = item.state is not EvidenceState.NEEDED
-        if is_active != (assignment is not None):
-            raise ValueError(
-                "saved checklist state does not match its assignment history"
-            )
-        submission = store.get_checklist_submission(item.id)
-        was_submitted = item.state in (
-            EvidenceState.READY_FOR_REVIEW,
-            EvidenceState.REVIEWED,
-        )
-        if was_submitted != (submission is not None) or (
+        assignment, submission = store.get_checklist_submission_history(item)
+        if (
             submission is not None
-            and (
-                item.evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE
-                or submission.actor_id != item.owner_id
-                or assignment is None
-                or submission.sequence <= assignment.sequence
-                or submission.occurred_at < assignment.occurred_at
-            )
+            and item.evidence_reference != SYNTHETIC_EVIDENCE_REFERENCE
         ):
             raise ValueError(
                 "saved checklist state does not match its submission history"
