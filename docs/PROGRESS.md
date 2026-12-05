@@ -1,5 +1,34 @@
 # Progress
 
+## December 5, 2026
+
+- Shipped the local SQLite checklist `review` command. A synthetic reviewer
+  distinct from the owner supplies a reason. The command records the reviewer,
+  reason, and UTC time, moves the item to `reviewed`, and appends a tenant
+  `evidence_reviewed` event in one transaction. The receipt preserves the
+  submitted reference, owner, reviewed assessment, and exact historical citation.
+- Ran the workflow from migration through read-only `show` in separate
+  processes. The review and readback receipts matched, the database hash was
+  unchanged by readback, and the citation offsets reproduced the original quote.
+  The audit sequence reached 4. Regression cases covered invalid input, foreign
+  tenants, owner self-review, early and repeated decisions, conflicting records,
+  simultaneous reviewers, and rollback and retry after an audit insert failure.
+- Local checks passed 200 Python tests and 43 web tests, both builds, lint,
+  strict types, key and secret scans, both snapshot verifiers, and OpenAPI drift.
+  The local Python suite completed with host access after the sandboxed HTTP
+  tests stalled. The local PostgreSQL case was skipped and the existing
+  TestClient deprecation warning remains. The Windows Git hook launcher exited
+  before running, so the configured staged checks ran directly. Hosted CI
+  passed 201 Python tests including PostgreSQL/pgvector, and all 43 web tests.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/47528810645)
+
+### Checkpoints
+
+Seventeen commits cover validated receipt readback, the atomic transition, the
+CLI, regression cases, usage, and this handoff. The single state transition
+supported 17 coherent checkpoints. The December 6 task is to draft one
+inspection-readiness packet from the saved reviewed item.
+
 ## December 4, 2026
 
 - Shipped the `submit` command for the assigned synthetic surveillance

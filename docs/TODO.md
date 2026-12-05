@@ -1,13 +1,14 @@
-# December 5, 2026
+# December 6, 2026
 
-## Record a review of the submitted surveillance evidence
+## Draft one inspection-readiness packet from the reviewed item
 
-Use the saved `ready_for_review` item in the explicitly selected, migrated local
-SQLite file. Record a synthetic reviewer distinct from the evidence owner, a
-reason, and the UTC review time. Move the item to `reviewed` and append a
-tenant `evidence_reviewed` audit event in the same transaction. Preserve the
-submitted reference, owner, reviewed assessment, and exact historical citation.
+Use the tenant-scoped `reviewed` item in the explicitly selected local SQLite
+file. Produce a provisional JSON packet draft through the offline CLI using
+`PacketContent`. Include the reviewed checklist item, its scheduled review
+date, and the exact historical source and citation. Show the draft's content
+SHA-256 so a later approval can bind to those exact bytes. Reserve export for
+a separate recorded approval.
 
-Verify the review record and audit sequence after a read-only reopen. Reject
-foreign tenants, owner self-review, unsubmitted items, and repeat reviews.
-Verify that a failed audit write leaves the submission and history intact.
+Verify identical content and digest across read-only reopens, exact citation
+matching, and rejection of foreign, unreviewed, or inconsistent checklist
+records. Confirm drafting preserves the checklist and audit history.
