@@ -15,6 +15,7 @@ from alembic import command
 from alembic.config import Config
 from caretrace_api import public_ipac
 from caretrace_api.database import Database
+from caretrace_api.public_snapshot import load_verified_snapshot
 from caretrace_api.review_store import coverage_assessments, policy_versions
 from caretrace_api.source_store import source_documents
 from caretrace_api.synthetic_checklist import (
@@ -23,6 +24,7 @@ from caretrace_api.synthetic_checklist import (
     SyntheticPacketDraft,
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
+    draft_synthetic_packet,
     read_synthetic_checklist_item,
     review_synthetic_checklist_item,
     submit_synthetic_checklist_item,
@@ -184,6 +186,26 @@ def test_packet_cli_reopens_identical_provisional_content_without_writing(
     assert draft.content.checklist == (reviewed.item,)
     assert draft.content_sha256 == draft.content.content_sha256()
     assert sha256(review_file.read_bytes()).digest() == before
+
+
+def test_packet_preserves_exact_citation_and_full_verified_source_provenance(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    reviewed = reviewed_checklist
+    packet = draft_synthetic_packet(
+        review_db, reviewed.item.tenant_id, reviewed.original_assessment_id
+    )
+    manifest, sections = load_verified_snapshot(public_ipac._SNAPSHOTS[1])
+    (source,) = packet.sources
+    (section,) = source.sections
+    (item,) = packet.checklist
+    assert (source.document, source.version) == (manifest.document, manifest.version)
+    assert section == next(entry for entry in sections if entry.locator == "s. 102 (2)")
+    full = manifest.passages[0].citation
+    end = full.start + full.quote.index("\n(b)")
+    assert item.source == section.cite(full.start, end)
+    assert section.text[item.source.start : item.source.end] == item.source.quote
+    assert packet.corpus_version == "ontario-ipac-v29"
 
 
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
