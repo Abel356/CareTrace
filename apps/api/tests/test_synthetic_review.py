@@ -246,6 +246,32 @@ def test_packet_rejects_a_replaced_checklist_citation_link(
         )
 
 
+@pytest.mark.parametrize("foreign_tenant", [True, False])
+def test_packet_cli_rejects_foreign_tenants_and_unknown_assessments(
+    review_file: Path,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    foreign_tenant: bool,
+) -> None:
+    tenant = uuid4() if foreign_tenant else reviewed_checklist.item.tenant_id
+    assessment = (
+        reviewed_checklist.original_assessment_id if foreign_tenant else uuid4()
+    )
+    before = sha256(review_file.read_bytes()).digest()
+    result = run_review(
+        review_file,
+        "--tenant-id",
+        str(tenant),
+        "--assessment-id",
+        str(assessment),
+        "draft-packet",
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 2
+    assert "no saved July 1 surveillance override" in result.stderr
+    assert result.stdout == ""
+    assert sha256(review_file.read_bytes()).digest() == before
+
+
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
     review_db: Database,
     review_file: Path,
