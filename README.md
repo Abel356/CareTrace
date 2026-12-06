@@ -220,6 +220,25 @@ tenant audit sequence. A repeated review returns an error and preserves the
 first decision. The receipt records an evidence review for the synthetic
 workflow.
 
+### Draft a provisional inspection-readiness packet
+
+Use the same database, tenant, and assessment after the checklist item reaches
+`reviewed`.
+
+```powershell
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment draft-packet
+```
+
+The command opens SQLite read-only and prints JSON with `status` set to
+`provisional`, the `PacketContent`, and its `content_sha256`. The content carries
+the reviewed item, the scheduled review date, and the exact historical citation
+and source provenance. The packet ID derives from the saved review event, which
+also supplies the packet creation timestamp. Reopening the saved item produces
+the same draft and digest. The hash covers the `content` object serialized as
+UTF-8 JSON with sorted keys, no extra whitespace, and unescaped Unicode. A
+separate recorded approval bound to that digest is required before export.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
