@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -155,7 +156,12 @@ def reviewed_checklist(
         review_db,
         submitted_checklist.item.tenant_id,
         submitted_checklist.original_assessment_id,
-        reviewer_decision.model_copy(update={"reviewed_at": datetime.now(UTC)}),
+        reviewer_decision.model_copy(
+            update={
+                "reviewed_at": datetime.now(UTC),
+                "reason": "Protocole fictif vérifié.",
+            }
+        ),
     )
 
 
@@ -185,6 +191,14 @@ def test_packet_cli_reopens_identical_provisional_content_without_writing(
     assert draft.content.created_at == reviewed.review_event.occurred_at
     assert draft.content.checklist == (reviewed.item,)
     assert draft.content_sha256 == draft.content.content_sha256()
+    canonical = json.dumps(
+        json.loads(first.stdout)["content"],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    assert "Protocole fictif vérifié.".encode() in canonical
+    assert draft.content_sha256 == sha256(canonical).hexdigest()
     assert sha256(review_file.read_bytes()).digest() == before
 
 
