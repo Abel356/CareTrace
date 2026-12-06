@@ -300,6 +300,29 @@ def test_packet_requires_a_review_across_all_prior_checklist_states(
     assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
 
 
+def test_packet_rejects_a_reviewed_item_without_its_audit_event(
+    review_db: Database, submitted_checklist: SyntheticChecklistReceipt
+) -> None:
+    submitted = submitted_checklist
+    tenant, item_id = submitted.item.tenant_id, submitted.item.id
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Unrecorded review."
+    )
+    altered_item = submitted.item.model_copy(
+        update={"state": EvidenceState.REVIEWED, "review": review}
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == tenant, checklist_items.c.id == item_id
+            )
+            .values(payload=altered_item.model_dump(mode="json"))
+        )
+    with pytest.raises(ValueError, match="does not match its review history"):
+        draft_synthetic_packet(review_db, tenant, submitted.original_assessment_id)
+
+
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
     review_db: Database,
     review_file: Path,
@@ -591,6 +614,8 @@ def test_review_readback_rejects_inconsistent_audit_actor_or_time(
         )
     with pytest.raises(ValueError, match="does not match its review history"):
         read_synthetic_checklist_item(review_db, tenant, original)
+    with pytest.raises(ValueError, match="does not match its review history"):
+        draft_synthetic_packet(review_db, tenant, original)
 
 
 def test_checklist_review_rejects_a_replaced_submission_reference(
