@@ -1,10 +1,11 @@
 import argparse
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import ReviewRecord
-from caretrace_contracts.common import Contract
+from caretrace_contracts.common import Contract, Sha256
 from caretrace_contracts.packets import PacketContent, PacketSource
 from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem, EvidenceState
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
@@ -41,6 +42,12 @@ class SyntheticChecklistReceipt(Contract):
     review_event: AuditEvent | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+
+
+class SyntheticPacketDraft(Contract):
+    status: Literal["provisional"] = "provisional"
+    content: PacketContent
+    content_sha256: Sha256
 
 
 def _load_checklist_review(
@@ -260,6 +267,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("draft", help="save one evidence checklist item")
     commands.add_parser("show", help="read the saved item and citation")
+    commands.add_parser("draft-packet", help="read a provisional packet and its digest")
     assign = commands.add_parser("assign", help="assign the saved checklist item")
     assign.add_argument(
         "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
@@ -282,11 +290,17 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        read_only = args.command == "show"
+        read_only = args.command in ("show", "draft-packet")
         database = open_review_database(args.database, read_only=read_only)
         try:
             scope = (database, args.tenant_id, args.assessment_id)
-            if args.command == "assign":
+            receipt: SyntheticChecklistReceipt | SyntheticPacketDraft
+            if args.command == "draft-packet":
+                content = draft_synthetic_packet(*scope)
+                receipt = SyntheticPacketDraft(
+                    content=content, content_sha256=content.content_sha256()
+                )
+            elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
                     *scope, owner_id=args.owner_id, actor_id=args.actor_id
                 )
@@ -320,7 +334,9 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
 
-    print(receipt.model_dump_json(indent=2))
+    print(
+        receipt.model_dump_json(indent=2, ensure_ascii=args.command == "draft-packet")
+    )
 
 
 if __name__ == "__main__":
