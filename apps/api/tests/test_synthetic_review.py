@@ -18,7 +18,7 @@ from caretrace_api import public_ipac
 from caretrace_api.database import Database
 from caretrace_api.public_snapshot import load_verified_snapshot
 from caretrace_api.review_store import coverage_assessments, policy_versions
-from caretrace_api.source_store import source_documents
+from caretrace_api.source_store import SourceStore, source_documents
 from caretrace_api.synthetic_checklist import (
     SYNTHETIC_EVIDENCE_REFERENCE,
     SyntheticChecklistReceipt,
@@ -220,6 +220,30 @@ def test_packet_preserves_exact_citation_and_full_verified_source_provenance(
     assert item.source == section.cite(full.start, end)
     assert section.text[item.source.start : item.source.end] == item.source.quote
     assert packet.corpus_version == "ontario-ipac-v29"
+
+
+def test_packet_rejects_a_replaced_checklist_citation_link(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    item = reviewed_checklist.item
+    changed_citation_id = uuid4()
+    changed_citation = reviewed_checklist.source_section.cite(
+        item.source.start, item.source.end - 1
+    )
+    with review_db.session() as session:
+        SourceStore(session).add_citation(changed_citation_id, changed_citation)
+        session.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.id == item.id,
+                checklist_items.c.tenant_id == item.tenant_id,
+            )
+            .values(citation_id=changed_citation_id)
+        )
+    with pytest.raises(ValueError, match="citation link does not match"):
+        draft_synthetic_packet(
+            review_db, item.tenant_id, reviewed_checklist.original_assessment_id
+        )
 
 
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
