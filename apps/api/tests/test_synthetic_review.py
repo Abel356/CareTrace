@@ -272,6 +272,34 @@ def test_packet_cli_rejects_foreign_tenants_and_unknown_assessments(
     assert sha256(review_file.read_bytes()).digest() == before
 
 
+def test_packet_requires_a_review_across_all_prior_checklist_states(
+    review_db: Database,
+    saved_checklist: tuple[SyntheticReviewReceipt, SyntheticChecklistReceipt],
+) -> None:
+    _, needed = saved_checklist
+    tenant, original = needed.item.tenant_id, needed.original_assessment_id
+    with pytest.raises(ValueError, match="requires a reviewed checklist item"):
+        draft_synthetic_packet(review_db, tenant, original)
+    owner = uuid4()
+    assigned = assign_synthetic_checklist_item(
+        review_db, tenant, original, owner_id=owner, actor_id=uuid4()
+    )
+    assert assigned.item.state is EvidenceState.IN_PROGRESS
+    with pytest.raises(ValueError, match="requires a reviewed checklist item"):
+        draft_synthetic_packet(review_db, tenant, original)
+    submitted = submit_synthetic_checklist_item(
+        review_db,
+        tenant,
+        original,
+        actor_id=owner,
+        evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
+    )
+    assert submitted.item.state is EvidenceState.READY_FOR_REVIEW
+    with pytest.raises(ValueError, match="requires a reviewed checklist item"):
+        draft_synthetic_packet(review_db, tenant, original)
+    assert read_synthetic_checklist_item(review_db, tenant, original) == submitted
+
+
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
     review_db: Database,
     review_file: Path,
