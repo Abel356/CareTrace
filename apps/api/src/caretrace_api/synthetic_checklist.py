@@ -5,7 +5,8 @@ from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import ReviewRecord
 from caretrace_contracts.common import Contract
-from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem
+from caretrace_contracts.packets import PacketContent, PacketSource
+from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem, EvidenceState
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
 from pydantic import Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -165,6 +166,29 @@ def read_synthetic_checklist_item(
         store = WorkflowStore(session, tenant_id)
         saved = _load_checklist_review(store, original_id)
         return _read_checklist_receipt(store, saved, _load_checklist_item(store, saved))
+
+
+def draft_synthetic_packet(
+    database: Database, tenant_id: UUID, original_id: UUID
+) -> PacketContent:
+    saved = read_synthetic_checklist_item(database, tenant_id, original_id)
+    review_event = saved.review_event
+    if saved.item.state is not EvidenceState.REVIEWED or review_event is None:
+        raise ValueError("a packet draft requires a reviewed checklist item")
+    source = PacketSource(
+        document=saved.source_document,
+        version=saved.source_version,
+        sections=(saved.source_section,),
+    )
+    return PacketContent(
+        id=uuid5(review_event.id, "synthetic-inspection-packet-v1"),
+        tenant_id=tenant_id,
+        as_of=saved.as_of,
+        created_at=review_event.occurred_at,
+        corpus_version=f"ontario-ipac-{source.version.version}",
+        sources=(source,),
+        checklist=(saved.item,),
+    )
 
 
 def assign_synthetic_checklist_item(
