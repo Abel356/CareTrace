@@ -1,14 +1,14 @@
-# December 6, 2026
+# December 7, 2026
 
-## Draft one inspection-readiness packet from the reviewed item
+## Record one approval for an exact provisional packet
 
-Use the tenant-scoped `reviewed` item in the explicitly selected local SQLite
-file. Produce a provisional JSON packet draft through the offline CLI using
-`PacketContent`. Include the reviewed checklist item, its scheduled review
-date, and the exact historical source and citation. Show the draft's content
-SHA-256 so a later approval can bind to those exact bytes. Reserve export for
-a separate recorded approval.
+Use the explicitly selected local SQLite file and the tenant and assessment
+from `draft-packet`. Accept the expected content SHA-256, a synthetic reviewer
+UUID, and a reason through the offline CLI. Rebuild and validate the draft in
+the approval transaction, compare the expected digest, and bind the approval
+to the exact packet content. Save the approval and its tenant audit event
+atomically with a UTC timestamp. Schedule rendered export separately.
 
-Verify identical content and digest across read-only reopens, exact citation
-matching, and rejection of foreign, unreviewed, or inconsistent checklist
-records. Confirm drafting preserves the checklist and audit history.
+Verify read-only reopening of the approval, exact digest and citation, and
+rejection of mismatched digests, foreign tenants, and repeated approvals. Force
+an audit write failure and verify rollback and safe retry.

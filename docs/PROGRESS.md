@@ -1,5 +1,35 @@
 # Progress
 
+## December 6, 2026
+
+- Shipped the read-only SQLite `draft-packet` command. It builds provisional
+  `PacketContent` from the reviewed synthetic checklist item, its July 1, 2025
+  review date, and the exact historical citation. The source retains its URL,
+  Ontario jurisdiction, version, effective interval, retrieval time, checksum,
+  and quote offsets. The saved review event supplies a stable packet ID and
+  timestamp. The output includes the canonical content SHA-256 for approval.
+- Ran the complete CLI workflow on a freshly migrated SQLite file. Two
+  independent packet reads returned identical JSON and digest. The citation
+  reproduced the original quote, the SQLite file hash and four audit events
+  were preserved, and the export approval table stayed empty. Seven new cases
+  covered repeatability, verified provenance, a replaced citation link, tenant
+  and assessment scope, premature drafts, and a missing review audit event.
+  Two existing cases also verify rejection of conflicting review details.
+- Local checks passed 207 Python tests, 43 web tests, both builds, lint, strict
+  types, secret and key scans, both offline snapshot verifiers, and OpenAPI
+  drift. The local PostgreSQL case was skipped and the existing TestClient
+  deprecation warning remains. The Windows Git hook launcher exited, so the
+  configured staged checks ran directly. Hosted CI passed 208 Python tests
+  including PostgreSQL/pgvector, 43 web tests, and both jobs.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/47669291821)
+
+### Checkpoints
+
+Twelve commits cover the read-only packet, citation-link validation, regression
+cases, usage, and this handoff. One deterministic draft supported twelve
+coherent checkpoints. The December 7 task is to record one approval bound to
+the exact draft digest.
+
 ## December 5, 2026
 
 - Shipped the local SQLite checklist `review` command. A synthetic reviewer
