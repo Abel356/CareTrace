@@ -4,6 +4,7 @@ import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
 from threading import Barrier
@@ -19,6 +20,7 @@ from caretrace_api.source_store import source_documents
 from caretrace_api.synthetic_checklist import (
     SYNTHETIC_EVIDENCE_REFERENCE,
     SyntheticChecklistReceipt,
+    SyntheticPacketDraft,
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
     read_synthetic_checklist_item,
@@ -139,6 +141,49 @@ def submitted_checklist(
         actor_id=item.owner_id,
         evidence_reference=SYNTHETIC_EVIDENCE_REFERENCE,
     )
+
+
+@pytest.fixture
+def reviewed_checklist(
+    review_db: Database,
+    submitted_checklist: SyntheticChecklistReceipt,
+    reviewer_decision: ReviewRecord,
+) -> SyntheticChecklistReceipt:
+    return review_synthetic_checklist_item(
+        review_db,
+        submitted_checklist.item.tenant_id,
+        submitted_checklist.original_assessment_id,
+        reviewer_decision.model_copy(update={"reviewed_at": datetime.now(UTC)}),
+    )
+
+
+def test_packet_cli_reopens_identical_provisional_content_without_writing(
+    review_file: Path, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    reviewed = reviewed_checklist
+    scope = (
+        "--tenant-id",
+        str(reviewed.item.tenant_id),
+        "--assessment-id",
+        str(reviewed.original_assessment_id),
+    )
+    before = sha256(review_file.read_bytes()).digest()
+    first = run_review(
+        review_file, *scope, "draft-packet", module="synthetic_checklist"
+    )
+    second = run_review(
+        review_file, *scope, "draft-packet", module="synthetic_checklist"
+    )
+    assert first.returncode == second.returncode == 0, (first.stderr, second.stderr)
+    assert first.stdout == second.stdout
+    draft = SyntheticPacketDraft.model_validate_json(first.stdout)
+    assert "status" in draft.model_fields_set and draft.status == "provisional"
+    assert draft.content.as_of == reviewed.as_of == date(2025, 7, 1)
+    assert reviewed.review_event is not None
+    assert draft.content.created_at == reviewed.review_event.occurred_at
+    assert draft.content.checklist == (reviewed.item,)
+    assert draft.content_sha256 == draft.content.content_sha256()
+    assert sha256(review_file.read_bytes()).digest() == before
 
 
 def test_checklist_cli_records_and_reopens_the_same_evidence_review(
