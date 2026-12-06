@@ -126,7 +126,9 @@ def _load_checklist_item(
 ) -> EvidenceChecklistItem:
     reviewed_id = saved.decision.revised.id
     item_id = _checklist_item_id(reviewed_id)
-    item = store.get_checklist_item(item_id)
+    item = store.get_checklist_item(
+        item_id, expected_citation_id=review_citation_id(saved.obligation)
+    )
     if item is None:
         raise ValueError("no checklist draft for this reviewed assessment")
     if (

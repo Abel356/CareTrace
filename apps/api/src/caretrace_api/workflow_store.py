@@ -120,18 +120,23 @@ class WorkflowStore(ReviewStore):
             )
         )
 
-    def get_checklist_item(self, item_id: UUID) -> EvidenceChecklistItem | None:
-        payload = self.session.execute(
-            select(checklist_items.c.payload).where(
+    def get_checklist_item(
+        self, item_id: UUID, *, expected_citation_id: UUID | None = None
+    ) -> EvidenceChecklistItem | None:
+        row = self.session.execute(
+            select(checklist_items.c.payload, checklist_items.c.citation_id).where(
                 checklist_items.c.tenant_id == self.tenant_id,
                 checklist_items.c.id == item_id,
             )
-        ).scalar_one_or_none()
-        return (
-            EvidenceChecklistItem.model_validate(payload)
-            if payload is not None
-            else None
-        )
+        ).one_or_none()
+        if row is None:
+            return None
+        payload, citation_id = row
+        if expected_citation_id is not None and citation_id != expected_citation_id:
+            raise ValueError(
+                "saved checklist citation link does not match the reviewed evidence"
+            )
+        return EvidenceChecklistItem.model_validate(payload)
 
     def assign_checklist_item(
         self,
