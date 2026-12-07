@@ -555,6 +555,41 @@ def test_packet_readback_requires_a_saved_approval_audit_event(
         read_synthetic_packet_approval(*scope)
 
 
+@pytest.mark.parametrize("changed_column", ["packet_sha256", "approval_id"])
+def test_packet_readback_rejects_conflicting_indexed_approval_metadata(
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    changed_column: str,
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    scope = (review_db, tenant, reviewed_checklist.original_assessment_id)
+    draft = draft_synthetic_packet(*scope)
+    approve_synthetic_packet(
+        *scope,
+        expected_sha256=draft.content_sha256(),
+        review=ReviewRecord(
+            reviewer_id=uuid4(),
+            reviewed_at=datetime.now(UTC),
+            reason="Synthetic approval.",
+        ),
+    )
+    altered: dict[str, UUID | str] = {
+        "packet_sha256": sha256(b"Another synthetic packet").hexdigest(),
+        "approval_id": uuid4(),
+    }
+    with review_db.session() as session:
+        session.execute(
+            update(export_approvals)
+            .where(
+                export_approvals.c.tenant_id == tenant,
+                export_approvals.c.packet_id == draft.id,
+            )
+            .values(**{changed_column: altered[changed_column]})
+        )
+    with pytest.raises(ValueError, match="saved approval metadata does not match"):
+        read_synthetic_packet_approval(*scope)
+
+
 def test_packet_rejects_a_replaced_checklist_citation_link(
     review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
