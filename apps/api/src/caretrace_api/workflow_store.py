@@ -404,13 +404,27 @@ class WorkflowStore(ReviewStore):
             )
 
     def get_approval(self, packet_id: UUID) -> ApprovedPacket | None:
-        payload = self.session.execute(
-            select(export_approvals.c.payload).where(
-                export_approvals.c.tenant_id == self.tenant_id,
-                export_approvals.c.packet_id == packet_id,
+        row = (
+            self.session.execute(
+                select(export_approvals).where(
+                    export_approvals.c.tenant_id == self.tenant_id,
+                    export_approvals.c.packet_id == packet_id,
+                )
             )
-        ).scalar_one_or_none()
-        return ApprovedPacket.model_validate(payload) if payload is not None else None
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        packet = ApprovedPacket.model_validate(row["payload"])
+        if (
+            packet.content.tenant_id != self.tenant_id
+            or packet.content.id != packet_id
+            or packet.approval.id != row["approval_id"]
+            or packet.approval.packet_sha256 != row["packet_sha256"]
+        ):
+            raise ValueError("saved approval metadata does not match its packet")
+        return packet
 
     def list_events(self) -> tuple[AuditEvent, ...]:
         rows = self.session.execute(
