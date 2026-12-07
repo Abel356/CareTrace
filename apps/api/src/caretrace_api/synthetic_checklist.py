@@ -172,15 +172,25 @@ def read_synthetic_checklist_item(
     database: Database, tenant_id: UUID, original_id: UUID
 ) -> SyntheticChecklistReceipt:
     with database.session() as session:
-        store = WorkflowStore(session, tenant_id)
-        saved = _load_checklist_review(store, original_id)
-        return _read_checklist_receipt(store, saved, _load_checklist_item(store, saved))
+        return _load_checklist_receipt(WorkflowStore(session, tenant_id), original_id)
+
+
+def _load_checklist_receipt(
+    store: WorkflowStore, original_id: UUID
+) -> SyntheticChecklistReceipt:
+    saved = _load_checklist_review(store, original_id)
+    return _read_checklist_receipt(store, saved, _load_checklist_item(store, saved))
 
 
 def draft_synthetic_packet(
     database: Database, tenant_id: UUID, original_id: UUID
 ) -> PacketContent:
-    saved = read_synthetic_checklist_item(database, tenant_id, original_id)
+    with database.session() as session:
+        return _build_packet_content(WorkflowStore(session, tenant_id), original_id)
+
+
+def _build_packet_content(store: WorkflowStore, original_id: UUID) -> PacketContent:
+    saved = _load_checklist_receipt(store, original_id)
     review_event = saved.review_event
     if saved.item.state is not EvidenceState.REVIEWED or review_event is None:
         raise ValueError("a packet draft requires a reviewed checklist item")
@@ -191,7 +201,7 @@ def draft_synthetic_packet(
     )
     return PacketContent(
         id=uuid5(review_event.id, "synthetic-inspection-packet-v1"),
-        tenant_id=tenant_id,
+        tenant_id=store.tenant_id,
         as_of=saved.as_of,
         created_at=review_event.occurred_at,
         corpus_version=f"ontario-ipac-{source.version.version}",
