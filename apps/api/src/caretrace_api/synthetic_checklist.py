@@ -342,6 +342,16 @@ def main() -> None:
     commands.add_parser("draft", help="save one evidence checklist item")
     commands.add_parser("show", help="read the saved item and citation")
     commands.add_parser("draft-packet", help="read a provisional packet and its digest")
+    approve = commands.add_parser(
+        "approve-packet", help="approve an exact packet draft"
+    )
+    approve.add_argument(
+        "--content-sha256", required=True, help="digest from draft-packet"
+    )
+    approve.add_argument(
+        "--reviewer-id", type=UUID, required=True, help="synthetic reviewer UUID"
+    )
+    approve.add_argument("--reason", required=True, help="synthetic approval reason")
     assign = commands.add_parser("assign", help="assign the saved checklist item")
     assign.add_argument(
         "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
@@ -368,11 +378,25 @@ def main() -> None:
         database = open_review_database(args.database, read_only=read_only)
         try:
             scope = (database, args.tenant_id, args.assessment_id)
-            receipt: SyntheticChecklistReceipt | SyntheticPacketDraft
+            receipt: (
+                SyntheticChecklistReceipt
+                | SyntheticPacketDraft
+                | SyntheticPacketApprovalReceipt
+            )
             if args.command == "draft-packet":
                 content = draft_synthetic_packet(*scope)
                 receipt = SyntheticPacketDraft(
                     content=content, content_sha256=content.content_sha256()
+                )
+            elif args.command == "approve-packet":
+                receipt = approve_synthetic_packet(
+                    *scope,
+                    expected_sha256=args.content_sha256,
+                    review=ReviewRecord(
+                        reviewer_id=args.reviewer_id,
+                        reviewed_at=datetime.now(UTC),
+                        reason=args.reason,
+                    ),
                 )
             elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
@@ -409,7 +433,9 @@ def main() -> None:
         parser.error(str(error))
 
     print(
-        receipt.model_dump_json(indent=2, ensure_ascii=args.command == "draft-packet")
+        receipt.model_dump_json(
+            indent=2, ensure_ascii=not isinstance(receipt, SyntheticChecklistReceipt)
+        )
     )
 
 
