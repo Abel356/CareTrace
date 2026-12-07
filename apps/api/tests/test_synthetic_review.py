@@ -29,6 +29,7 @@ from caretrace_api.synthetic_checklist import (
     draft_synthetic_checklist_item,
     draft_synthetic_packet,
     read_synthetic_checklist_item,
+    read_synthetic_packet_approval,
     review_synthetic_checklist_item,
     submit_synthetic_checklist_item,
 )
@@ -314,6 +315,39 @@ def test_packet_approval_rejects_wrong_or_stale_digest_without_writing(
             ),
         )
     assert sha256(review_file.read_bytes()).digest() == before
+
+
+@pytest.mark.parametrize("foreign_tenant", [True, False])
+def test_packet_approval_and_readback_reject_wrong_scope(
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    foreign_tenant: bool,
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    assessment = reviewed_checklist.original_assessment_id
+    draft = draft_synthetic_packet(review_db, tenant, assessment)
+    alternate_scope = (uuid4(), assessment) if foreign_tenant else (tenant, uuid4())
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic approval."
+    )
+    with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
+        approve_synthetic_packet(
+            review_db,
+            *alternate_scope,
+            expected_sha256=draft.content_sha256(),
+            review=review,
+        )
+    recorded = approve_synthetic_packet(
+        review_db,
+        tenant,
+        assessment,
+        expected_sha256=draft.content_sha256(),
+        review=review,
+    )
+    with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
+        read_synthetic_packet_approval(review_db, *alternate_scope)
+    assert read_synthetic_packet_approval(review_db, tenant, assessment) == recorded
+    assert recorded.audit_event.sequence == 5
 
 
 def test_packet_rejects_a_replaced_checklist_citation_link(
