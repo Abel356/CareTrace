@@ -352,6 +352,9 @@ def main() -> None:
         "--reviewer-id", type=UUID, required=True, help="synthetic reviewer UUID"
     )
     approve.add_argument("--reason", required=True, help="synthetic approval reason")
+    commands.add_parser(
+        "show-packet-approval", help="read the saved packet approval and audit event"
+    )
     assign = commands.add_parser("assign", help="assign the saved checklist item")
     assign.add_argument(
         "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
@@ -374,7 +377,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        read_only = args.command in ("show", "draft-packet")
+        read_only = args.command in ("show", "draft-packet", "show-packet-approval")
         database = open_review_database(args.database, read_only=read_only)
         try:
             scope = (database, args.tenant_id, args.assessment_id)
@@ -398,6 +401,8 @@ def main() -> None:
                         reason=args.reason,
                     ),
                 )
+            elif args.command == "show-packet-approval":
+                receipt = read_synthetic_packet_approval(*scope)
             elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
                     *scope, owner_id=args.owner_id, actor_id=args.actor_id
