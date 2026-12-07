@@ -49,7 +49,7 @@ from caretrace_api.workflow_store import (
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
 from caretrace_contracts.review import AuditAction, EvidenceState
-from sqlalchemy import event, func, select, text, update
+from sqlalchemy import delete, event, func, select, text, update
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError, OperationalError
 
@@ -481,6 +481,33 @@ def test_packet_readback_rejects_approval_that_disagrees_with_its_audit_event(
             update(export_approvals)
             .where(export_approvals.c.packet_id == draft.id)
             .values(payload=payload)
+        )
+    with pytest.raises(ValueError, match="does not match its audit history"):
+        read_synthetic_packet_approval(*scope)
+
+
+def test_packet_readback_requires_a_saved_approval_audit_event(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    scope = (
+        review_db,
+        reviewed_checklist.item.tenant_id,
+        reviewed_checklist.original_assessment_id,
+    )
+    draft = draft_synthetic_packet(*scope)
+    receipt = approve_synthetic_packet(
+        *scope,
+        expected_sha256=draft.content_sha256(),
+        review=ReviewRecord(
+            reviewer_id=uuid4(),
+            reviewed_at=datetime.now(UTC),
+            reason="Synthetic approval.",
+        ),
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER audit_events_no_delete"))
+        connection.execute(
+            delete(audit_events).where(audit_events.c.id == receipt.audit_event.id)
         )
     with pytest.raises(ValueError, match="does not match its audit history"):
         read_synthetic_packet_approval(*scope)
