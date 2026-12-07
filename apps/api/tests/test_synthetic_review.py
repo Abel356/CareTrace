@@ -371,6 +371,42 @@ def test_repeated_packet_approval_preserves_first_reviewer_and_audit(
     assert len(events) == 5 and events[-1] == recorded.audit_event
 
 
+def test_failed_packet_approval_audit_rolls_back_the_approval_and_sequence(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    scope = (review_db, tenant, reviewed_checklist.original_assessment_id)
+    draft = draft_synthetic_packet(*scope)
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic approval."
+    )
+    with review_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER reject_test_packet AFTER INSERT ON audit_events "
+                "WHEN NEW.action = 'export_approved' "
+                "BEGIN SELECT RAISE(ABORT, 'test approval audit failure'); END"
+            )
+        )
+    with pytest.raises(IntegrityError, match="test approval audit failure"):
+        approve_synthetic_packet(
+            *scope, expected_sha256=draft.content_sha256(), review=review
+        )
+    with pytest.raises(ValueError, match="no saved approval"):
+        read_synthetic_packet_approval(*scope)
+    with review_db.session() as session:
+        store = WorkflowStore(session, tenant)
+        assert len(store.list_events()) == 4
+        assert store.get_packet_approval_event(draft.id) is None
+    with review_db.engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER reject_test_packet"))
+    recorded = approve_synthetic_packet(
+        *scope, expected_sha256=draft.content_sha256(), review=review
+    )
+    assert recorded.audit_event.sequence == 5
+    assert read_synthetic_packet_approval(*scope) == recorded
+
+
 def test_packet_rejects_a_replaced_checklist_citation_link(
     review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
