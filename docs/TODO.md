@@ -1,14 +1,14 @@
-# December 7, 2026
+# December 8, 2026
 
-## Record one approval for an exact provisional packet
+## Render one approved synthetic packet as Markdown
 
-Use the explicitly selected local SQLite file and the tenant and assessment
-from `draft-packet`. Accept the expected content SHA-256, a synthetic reviewer
-UUID, and a reason through the offline CLI. Rebuild and validate the draft in
-the approval transaction, compare the expected digest, and bind the approval
-to the exact packet content. Save the approval and its tenant audit event
-atomically with a UTC timestamp. Schedule rendered export separately.
+Add an offline checklist command that opens the selected SQLite database
+read-only and resolves the tenant and assessment through the validated saved
+packet approval. Render deterministic UTF-8 Markdown with a provisional
+inspection-preparation label, the packet digest, approver and UTC approval
+time, the reviewed checklist and evidence reference, and the exact historical
+quote, offsets, link, version, and source provenance.
 
-Verify read-only reopening of the approval, exact digest and citation, and
-rejection of mismatched digests, foreign tenants, and repeated approvals. Force
-an audit write failure and verify rollback and safe retry.
+Verify identical output across separate CLI processes and an unchanged SQLite
+file. Reject an unapproved packet, a foreign tenant, and an approval whose
+content or audit evidence fails verification before emitting Markdown.

@@ -1,5 +1,36 @@
 # Progress
 
+## December 7, 2026
+
+- Shipped SQLite `approve-packet` and read-only `show-packet-approval` for the
+  reviewed synthetic surveillance checklist. Approval rebuilds the draft in the
+  write transaction and compares its canonical SHA-256 with the digest supplied
+  by the reviewer. It commits the exact content, reviewer, reason, UTC timestamp,
+  and tenant `export_approved` audit event together. The readback validates the
+  saved packet against the current draft, indexed approval metadata, and audit
+  actor and timestamp.
+- Exercised the entire CLI from migration to read-only approval receipt. Separate
+  processes returned identical receipts, the SQLite file hash stayed the same on
+  readback, and the saved v29 quote and offsets matched the exact historical
+  citation at audit sequence 5. Seventeen new regression cases cover invalid or
+  stale input, foreign and unknown scope, duplicate and competing approvals,
+  altered content or receipt metadata, missing or conflicting audit history,
+  and rollback and retry after a forced audit-insert failure.
+- Local checks passed 224 Python tests, 43 web tests, both builds, lint, strict
+  types, secret and key scans, both offline snapshot verifiers, and OpenAPI
+  drift. The local live PostgreSQL case was skipped and the existing TestClient
+  deprecation warning remains. The Windows Git hook launcher exited, so the
+  configured staged checks ran directly. Hosted CI passed 225 Python tests
+  including PostgreSQL/pgvector, 43 web tests, and both jobs.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/47865103657)
+
+### Checkpoints
+
+Twenty commits cover the transaction, validated receipt, CLI, regression cases,
+usage, and this handoff. The one synthetic approval workflow supported twenty
+coherent checkpoints. The December 8 task is to render the approved packet as
+deterministic Markdown.
+
 ## December 6, 2026
 
 - Shipped the read-only SQLite `draft-packet` command. It builds provisional
