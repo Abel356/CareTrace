@@ -6,7 +6,12 @@ from uuid import UUID, uuid4, uuid5
 
 from caretrace_contracts.assessment import ReviewRecord
 from caretrace_contracts.common import Contract, Sha256
-from caretrace_contracts.packets import PacketContent, PacketSource
+from caretrace_contracts.packets import (
+    ApprovedPacket,
+    ExportApproval,
+    PacketContent,
+    PacketSource,
+)
 from caretrace_contracts.review import AuditEvent, EvidenceChecklistItem, EvidenceState
 from caretrace_contracts.sources import SourceDocument, SourceSection, SourceVersion
 from pydantic import Field, ValidationError
@@ -48,6 +53,11 @@ class SyntheticPacketDraft(Contract):
     status: Literal["provisional"] = "provisional"
     content: PacketContent
     content_sha256: Sha256
+
+
+class SyntheticPacketApprovalReceipt(Contract):
+    packet: ApprovedPacket
+    audit_event: AuditEvent
 
 
 def _load_checklist_review(
@@ -208,6 +218,34 @@ def _build_packet_content(store: WorkflowStore, original_id: UUID) -> PacketCont
         sources=(source,),
         checklist=(saved.item,),
     )
+
+
+def approve_synthetic_packet(
+    database: Database,
+    tenant_id: UUID,
+    original_id: UUID,
+    *,
+    expected_sha256: str,
+    review: ReviewRecord,
+) -> SyntheticPacketApprovalReceipt:
+    with database.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        content = _build_packet_content(store, original_id)
+        if expected_sha256 != content.content_sha256():
+            raise ValueError("expected content SHA-256 does not match the packet draft")
+        if store.get_approval(content.id) is not None:
+            raise ValueError("an approval already exists for this packet")
+        packet = ApprovedPacket(
+            content=content,
+            approval=ExportApproval(
+                id=uuid4(),
+                packet_sha256=expected_sha256,
+                review_protocol_version="synthetic-packet-v1",
+                review=review,
+            ),
+        )
+        event = store.record_approval(packet, uuid4())
+        return SyntheticPacketApprovalReceipt(packet=packet, audit_event=event)
 
 
 def assign_synthetic_checklist_item(
