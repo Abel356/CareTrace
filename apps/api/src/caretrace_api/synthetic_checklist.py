@@ -235,6 +235,8 @@ def approve_synthetic_packet(
             raise ValueError("expected content SHA-256 does not match the packet draft")
         if store.get_approval(content.id) is not None:
             raise ValueError("an approval already exists for this packet")
+        if store.get_packet_approval_event(content.id) is not None:
+            raise ValueError("saved packet approval does not match its audit history")
         packet = ApprovedPacket(
             content=content,
             approval=ExportApproval(
@@ -245,6 +247,28 @@ def approve_synthetic_packet(
             ),
         )
         event = store.record_approval(packet, uuid4())
+        return SyntheticPacketApprovalReceipt(packet=packet, audit_event=event)
+
+
+def read_synthetic_packet_approval(
+    database: Database, tenant_id: UUID, original_id: UUID
+) -> SyntheticPacketApprovalReceipt:
+    with database.session() as session:
+        store = WorkflowStore(session, tenant_id)
+        content = _build_packet_content(store, original_id)
+        packet = store.get_approval(content.id)
+        if packet is None:
+            raise ValueError("no saved approval for this packet")
+        if packet.content != content:
+            raise ValueError("saved approval does not match the current packet draft")
+        event = store.get_packet_approval_event(content.id)
+        review = packet.approval.review
+        if (
+            event is None
+            or event.actor_id != review.reviewer_id
+            or event.occurred_at != review.reviewed_at
+        ):
+            raise ValueError("saved packet approval does not match its audit history")
         return SyntheticPacketApprovalReceipt(packet=packet, audit_event=event)
 
 
