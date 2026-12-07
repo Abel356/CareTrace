@@ -24,6 +24,7 @@ from caretrace_api.synthetic_checklist import (
     SyntheticChecklistReceipt,
     SyntheticPacketApprovalReceipt,
     SyntheticPacketDraft,
+    approve_synthetic_packet,
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
     draft_synthetic_packet,
@@ -274,6 +275,45 @@ def test_packet_approval_cli_reopens_an_identical_read_only_receipt(
     assert audit.action is AuditAction.EXPORT_APPROVED
     assert audit.sequence == 5
     assert (audit.actor_id, audit.occurred_at) == (reviewer, decision.reviewed_at)
+
+
+@pytest.mark.parametrize("changed_draft", [False, True])
+def test_packet_approval_rejects_wrong_or_stale_digest_without_writing(
+    review_db: Database,
+    review_file: Path,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    changed_draft: bool,
+) -> None:
+    item = reviewed_checklist.item
+    scope = (review_db, item.tenant_id, reviewed_checklist.original_assessment_id)
+    original = draft_synthetic_packet(*scope)
+    candidate = sha256(b"A different synthetic packet").hexdigest()
+    if changed_draft:
+        edited = item.model_copy(update={"rationale": "A revised synthetic rationale."})
+        with review_db.session() as session:
+            session.execute(
+                update(checklist_items)
+                .where(
+                    checklist_items.c.tenant_id == item.tenant_id,
+                    checklist_items.c.id == item.id,
+                )
+                .values(payload=edited.model_dump(mode="json"))
+            )
+        candidate = original.content_sha256()
+        rebuilt = draft_synthetic_packet(*scope)
+        assert rebuilt.id == original.id and rebuilt.content_sha256() != candidate
+    before = sha256(review_file.read_bytes()).digest()
+    with pytest.raises(ValueError, match="expected content SHA-256 does not match"):
+        approve_synthetic_packet(
+            *scope,
+            expected_sha256=candidate,
+            review=ReviewRecord(
+                reviewer_id=uuid4(),
+                reviewed_at=datetime.now(UTC),
+                reason="Synthetic packet approval.",
+            ),
+        )
+    assert sha256(review_file.read_bytes()).digest() == before
 
 
 def test_packet_rejects_a_replaced_checklist_citation_link(
