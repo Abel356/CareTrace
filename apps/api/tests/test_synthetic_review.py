@@ -350,6 +350,27 @@ def test_packet_approval_and_readback_reject_wrong_scope(
     assert recorded.audit_event.sequence == 5
 
 
+def test_repeated_packet_approval_preserves_first_reviewer_and_audit(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    scope = (review_db, tenant, reviewed_checklist.original_assessment_id)
+    digest = draft_synthetic_packet(*scope).content_sha256()
+    first = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="First approval."
+    )
+    recorded = approve_synthetic_packet(*scope, expected_sha256=digest, review=first)
+    second = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Second approval."
+    )
+    with pytest.raises(ValueError, match="an approval already exists"):
+        approve_synthetic_packet(*scope, expected_sha256=digest, review=second)
+    assert read_synthetic_packet_approval(*scope) == recorded
+    with review_db.session() as session:
+        events = WorkflowStore(session, tenant).list_events()
+    assert len(events) == 5 and events[-1] == recorded.audit_event
+
+
 def test_packet_rejects_a_replaced_checklist_citation_link(
     review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
