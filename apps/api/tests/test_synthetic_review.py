@@ -279,6 +279,48 @@ def test_packet_approval_cli_reopens_an_identical_read_only_receipt(
     assert (audit.actor_id, audit.occurred_at) == (reviewer, decision.reviewed_at)
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "diagnostic"),
+    [
+        ("reason", " ", "at least 1 character"),
+        ("reviewer-id", "invalid", "invalid UUID value"),
+        ("content-sha256", "invalid", "does not match the packet draft"),
+    ],
+)
+def test_packet_approval_cli_rejects_invalid_approval_input(
+    review_db: Database,
+    review_file: Path,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    field: str,
+    value: str,
+    diagnostic: str,
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    assessment = reviewed_checklist.original_assessment_id
+    draft = draft_synthetic_packet(review_db, tenant, assessment)
+    args = {
+        "reason": "Synthetic approval.",
+        "reviewer-id": str(uuid4()),
+        "content-sha256": draft.content_sha256(),
+    }
+    args[field] = value
+    before = sha256(review_file.read_bytes()).digest()
+    rejected = run_review(
+        review_file,
+        "--tenant-id",
+        str(tenant),
+        "--assessment-id",
+        str(assessment),
+        "approve-packet",
+        *(f"--{key}={entry}" for key, entry in args.items()),
+        module="synthetic_checklist",
+    )
+    assert rejected.returncode == 2
+    assert diagnostic in rejected.stderr
+    assert rejected.stdout == ""
+    assert sha256(review_file.read_bytes()).digest() == before
+
+
 @pytest.mark.parametrize("changed_draft", [False, True])
 def test_packet_approval_rejects_wrong_or_stale_digest_without_writing(
     review_db: Database,
