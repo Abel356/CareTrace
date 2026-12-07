@@ -22,6 +22,7 @@ from caretrace_api.source_store import SourceStore, source_documents
 from caretrace_api.synthetic_checklist import (
     SYNTHETIC_EVIDENCE_REFERENCE,
     SyntheticChecklistReceipt,
+    SyntheticPacketApprovalReceipt,
     SyntheticPacketDraft,
     assign_synthetic_checklist_item,
     draft_synthetic_checklist_item,
@@ -220,6 +221,59 @@ def test_packet_preserves_exact_citation_and_full_verified_source_provenance(
     assert item.source == section.cite(full.start, end)
     assert section.text[item.source.start : item.source.end] == item.source.quote
     assert packet.corpus_version == "ontario-ipac-v29"
+
+
+def test_packet_approval_cli_reopens_an_identical_read_only_receipt(
+    review_file: Path, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    scope = (
+        "--tenant-id",
+        str(reviewed_checklist.item.tenant_id),
+        "--assessment-id",
+        str(reviewed_checklist.original_assessment_id),
+    )
+    provisional = run_review(
+        review_file, *scope, "draft-packet", module="synthetic_checklist"
+    )
+    assert provisional.returncode == 0, provisional.stderr
+    draft = SyntheticPacketDraft.model_validate_json(provisional.stdout)
+    reviewer = uuid4()
+    reason = "Approbation du dossier vérifié."
+    recorded = run_review(
+        review_file,
+        *scope,
+        "approve-packet",
+        "--content-sha256",
+        draft.content_sha256,
+        "--reviewer-id",
+        str(reviewer),
+        "--reason",
+        reason,
+        module="synthetic_checklist",
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    before = sha256(review_file.read_bytes()).digest()
+    reopened = run_review(
+        review_file, *scope, "show-packet-approval", module="synthetic_checklist"
+    )
+    assert reopened.returncode == 0, reopened.stderr
+    assert reopened.stdout == recorded.stdout
+    assert sha256(review_file.read_bytes()).digest() == before
+    receipt = SyntheticPacketApprovalReceipt.model_validate_json(reopened.stdout)
+    assert receipt.packet.content == draft.content
+    assert receipt.packet.approval.packet_sha256 == draft.content_sha256
+    (item,) = receipt.packet.content.checklist
+    assert item.source == reviewed_checklist.item.source
+    assert item.source.matches(reviewed_checklist.source_section)
+    decision = receipt.packet.approval.review
+    assert (decision.reviewer_id, decision.reason) == (reviewer, reason)
+    assert decision.reviewed_at.utcoffset() == timedelta(0)
+    audit = receipt.audit_event
+    assert audit.tenant_id == draft.content.tenant_id
+    assert audit.subject_id == draft.content.id
+    assert audit.action is AuditAction.EXPORT_APPROVED
+    assert audit.sequence == 5
+    assert (audit.actor_id, audit.occurred_at) == (reviewer, decision.reviewed_at)
 
 
 def test_packet_rejects_a_replaced_checklist_citation_link(
