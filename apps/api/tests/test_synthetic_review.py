@@ -590,6 +590,41 @@ def test_packet_readback_rejects_conflicting_indexed_approval_metadata(
         read_synthetic_packet_approval(*scope)
 
 
+def test_saved_approval_cannot_be_used_for_changed_packet_content(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    item = reviewed_checklist.item
+    scope = (review_db, item.tenant_id, reviewed_checklist.original_assessment_id)
+    draft = draft_synthetic_packet(*scope)
+    receipt = approve_synthetic_packet(
+        *scope,
+        expected_sha256=draft.content_sha256(),
+        review=ReviewRecord(
+            reviewer_id=uuid4(),
+            reviewed_at=datetime.now(UTC),
+            reason="Synthetic approval.",
+        ),
+    )
+    edited = item.model_copy(update={"description": "Edited synthetic request."})
+    with review_db.session() as session:
+        session.execute(
+            update(checklist_items)
+            .where(
+                checklist_items.c.tenant_id == item.tenant_id,
+                checklist_items.c.id == item.id,
+            )
+            .values(payload=edited.model_dump(mode="json"))
+        )
+    with pytest.raises(
+        ValueError, match="approval does not match the current packet draft"
+    ):
+        read_synthetic_packet_approval(*scope)
+    with review_db.session() as session:
+        store = WorkflowStore(session, item.tenant_id)
+        assert store.get_approval(draft.id) == receipt.packet
+        assert store.get_packet_approval_event(draft.id) == receipt.audit_event
+
+
 def test_packet_rejects_a_replaced_checklist_citation_link(
     review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
