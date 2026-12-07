@@ -44,6 +44,7 @@ from caretrace_api.workflow_store import (
     audit_events,
     audit_heads,
     checklist_items,
+    export_approvals,
     reviewer_overrides,
 )
 from caretrace_contracts.assessment import CoverageLabel, ReviewRecord
@@ -448,6 +449,41 @@ def test_competing_packet_approvals_commit_one_decision_and_event(
     with review_db.session() as session:
         events = WorkflowStore(session, tenant).list_events()
     assert len(events) == 5 and events[-1] == winners[0].audit_event
+
+
+@pytest.mark.parametrize("changed_field", ["reviewer_id", "reviewed_at"])
+def test_packet_readback_rejects_approval_that_disagrees_with_its_audit_event(
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    changed_field: str,
+) -> None:
+    scope = (
+        review_db,
+        reviewed_checklist.item.tenant_id,
+        reviewed_checklist.original_assessment_id,
+    )
+    draft = draft_synthetic_packet(*scope)
+    review = ReviewRecord(
+        reviewer_id=uuid4(), reviewed_at=datetime.now(UTC), reason="Synthetic approval."
+    )
+    receipt = approve_synthetic_packet(
+        *scope, expected_sha256=draft.content_sha256(), review=review
+    )
+    changes = {
+        "reviewer_id": uuid4(),
+        "reviewed_at": review.reviewed_at + timedelta(seconds=1),
+    }
+    payload = receipt.packet.model_dump(mode="json")
+    altered_review = review.model_copy(update={changed_field: changes[changed_field]})
+    payload["approval"]["review"] = altered_review.model_dump(mode="json")
+    with review_db.session() as session:
+        session.execute(
+            update(export_approvals)
+            .where(export_approvals.c.packet_id == draft.id)
+            .values(payload=payload)
+        )
+    with pytest.raises(ValueError, match="does not match its audit history"):
+        read_synthetic_packet_approval(*scope)
 
 
 def test_packet_rejects_a_replaced_checklist_citation_link(
