@@ -407,6 +407,49 @@ def test_failed_packet_approval_audit_rolls_back_the_approval_and_sequence(
     assert read_synthetic_packet_approval(*scope) == recorded
 
 
+def test_competing_packet_approvals_commit_one_decision_and_event(
+    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    scope = (review_db, tenant, reviewed_checklist.original_assessment_id)
+    digest = draft_synthetic_packet(*scope).content_sha256()
+    before_insert = Barrier(2, timeout=10)
+
+    def synchronize_inserts(
+        _conn: object, _cursor: object, sql: str, *_args: object
+    ) -> None:
+        if sql.startswith("INSERT INTO export_approvals"):
+            before_insert.wait()
+
+    def approve(reviewer_id: UUID) -> SyntheticPacketApprovalReceipt | None:
+        try:
+            return approve_synthetic_packet(
+                *scope,
+                expected_sha256=digest,
+                review=ReviewRecord(
+                    reviewer_id=reviewer_id,
+                    reviewed_at=datetime.now(UTC),
+                    reason="Synthetic approval.",
+                ),
+            )
+        except OperationalError as error:
+            assert "database is locked" in str(error.orig)
+            return None
+
+    event.listen(review_db.engine, "before_cursor_execute", synchronize_inserts)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = list(executor.map(approve, (uuid4(), uuid4())))
+    finally:
+        event.remove(review_db.engine, "before_cursor_execute", synchronize_inserts)
+    winners = [receipt for receipt in attempts if receipt is not None]
+    assert len(winners) == 1
+    assert read_synthetic_packet_approval(*scope) == winners[0]
+    with review_db.session() as session:
+        events = WorkflowStore(session, tenant).list_events()
+    assert len(events) == 5 and events[-1] == winners[0].audit_event
+
+
 def test_packet_rejects_a_replaced_checklist_citation_link(
     review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
