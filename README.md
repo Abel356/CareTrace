@@ -239,6 +239,28 @@ the same draft and digest. The hash covers the `content` object serialized as
 UTF-8 JSON with sorted keys, no extra whitespace, and unescaped Unicode. A
 separate recorded approval bound to that digest is required before export.
 
+### Approve the exact synthetic packet
+
+After reviewing the provisional content, set `$digest` to the `content_sha256`
+shown by `draft-packet`. Use the same database, tenant, and assessment.
+
+```powershell
+$packetReviewer = [guid]::NewGuid().ToString()
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  approve-packet --content-sha256 $digest --reviewer-id $packetReviewer `
+  --reason "Reviewed the synthetic checklist and its historical citation."
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment show-packet-approval
+```
+
+`approve-packet` rebuilds the draft and saves the approval and tenant audit event
+in one SQLite transaction. A mismatched digest or repeated approval returns an
+error. `show-packet-approval` opens the file read-only and verifies that the saved
+content, digest, reviewer, and UTC approval time agree with the current draft
+and the audit history. Both commands print the approval receipt for the
+synthetic workflow. The decision authorizes future rendering of this packet.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
