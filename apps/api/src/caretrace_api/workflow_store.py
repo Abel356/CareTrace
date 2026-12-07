@@ -279,13 +279,16 @@ class WorkflowStore(ReviewStore):
         return reviewed, event
 
     def get_checklist_assignment(self, item_id: UUID) -> AuditEvent | None:
-        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_ASSIGNED)
+        return self._get_subject_event(item_id, AuditAction.EVIDENCE_ASSIGNED)
 
     def get_checklist_submission(self, item_id: UUID) -> AuditEvent | None:
-        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_SUBMITTED)
+        return self._get_subject_event(item_id, AuditAction.EVIDENCE_SUBMITTED)
 
     def get_checklist_review(self, item_id: UUID) -> AuditEvent | None:
-        return self._get_checklist_event(item_id, AuditAction.EVIDENCE_REVIEWED)
+        return self._get_subject_event(item_id, AuditAction.EVIDENCE_REVIEWED)
+
+    def get_packet_approval_event(self, packet_id: UUID) -> AuditEvent | None:
+        return self._get_subject_event(packet_id, AuditAction.EXPORT_APPROVED)
 
     def get_checklist_submission_history(
         self, item: EvidenceChecklistItem
@@ -316,15 +319,15 @@ class WorkflowStore(ReviewStore):
             )
         return assignment, submission
 
-    def _get_checklist_event(
-        self, item_id: UUID, action: AuditAction
+    def _get_subject_event(
+        self, subject_id: UUID, action: AuditAction
     ) -> AuditEvent | None:
         row = (
             self.session.execute(
                 select(audit_events).where(
                     audit_events.c.tenant_id == self.tenant_id,
                     audit_events.c.action == action,
-                    audit_events.c.subject_id == item_id,
+                    audit_events.c.subject_id == subject_id,
                 )
             )
             .mappings()
