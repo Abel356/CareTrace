@@ -279,6 +279,55 @@ def test_packet_approval_cli_reopens_an_identical_read_only_receipt(
     assert (audit.actor_id, audit.occurred_at) == (reviewer, decision.reviewed_at)
 
 
+def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
+    review_file: Path,
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    assessment = reviewed_checklist.original_assessment_id
+    draft = draft_synthetic_packet(review_db, tenant, assessment)
+    approve_synthetic_packet(
+        review_db,
+        tenant,
+        assessment,
+        expected_sha256=draft.content_sha256(),
+        review=ReviewRecord(
+            reviewer_id=uuid4(),
+            reviewed_at=datetime.now(UTC),
+            reason="Approbation du dossier vérifié.",
+        ),
+    )
+    command = [
+        sys.executable,
+        "-m",
+        "caretrace_api.synthetic_checklist",
+        "--database",
+        str(review_file),
+        "--tenant-id",
+        str(tenant),
+        "--assessment-id",
+        str(assessment),
+        "export-packet",
+    ]
+    before = sha256(review_file.read_bytes()).digest()
+    outputs = [
+        subprocess.run(
+            command,
+            capture_output=True,
+            check=True,
+            timeout=15,
+            env={**os.environ, "PYTHONIOENCODING": "ascii"},
+        ).stdout
+        for _ in range(2)
+    ]
+    assert outputs[0] == outputs[1]
+    assert outputs[0].startswith(b"# Provisional inspection-preparation packet\n")
+    assert outputs[0].endswith(b"\n") and b"\r" not in outputs[0]
+    assert "Approbation du dossier vérifié." in outputs[0].decode("utf-8")
+    assert sha256(review_file.read_bytes()).digest() == before
+
+
 @pytest.mark.parametrize(
     ("field", "value", "diagnostic"),
     [
