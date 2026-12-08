@@ -610,6 +610,7 @@ def test_competing_packet_approvals_commit_one_decision_and_event(
 
 @pytest.mark.parametrize("changed_field", ["reviewer_id", "reviewed_at"])
 def test_packet_readback_rejects_approval_that_disagrees_with_its_audit_event(
+    review_file: Path,
     review_db: Database,
     reviewed_checklist: SyntheticChecklistReceipt,
     changed_field: str,
@@ -641,10 +642,15 @@ def test_packet_readback_rejects_approval_that_disagrees_with_its_audit_event(
         )
     with pytest.raises(ValueError, match="does not match its audit history"):
         read_synthetic_packet_approval(*scope)
+    assert_packet_export_refused(
+        review_file, *scope[1:], diagnostic="does not match its audit history"
+    )
 
 
 def test_packet_readback_requires_a_saved_approval_audit_event(
-    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+    review_file: Path,
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
 ) -> None:
     scope = (
         review_db,
@@ -668,6 +674,9 @@ def test_packet_readback_requires_a_saved_approval_audit_event(
         )
     with pytest.raises(ValueError, match="does not match its audit history"):
         read_synthetic_packet_approval(*scope)
+    assert_packet_export_refused(
+        review_file, *scope[1:], diagnostic="does not match its audit history"
+    )
 
 
 @pytest.mark.parametrize("changed_column", ["packet_sha256", "approval_id"])
