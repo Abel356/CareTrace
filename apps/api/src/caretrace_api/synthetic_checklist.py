@@ -280,13 +280,16 @@ def _markdown_text(value: str) -> str:
     return re.sub(r"([\\`*_\[\]!~])", r"\\\1", line)
 
 
-def _render_packet_markdown(packet: ApprovedPacket) -> bytes:
-    content, approval = packet.content, packet.approval
+def _render_packet_markdown(receipt: SyntheticPacketApprovalReceipt) -> bytes:
+    content, approval = receipt.packet.content, receipt.packet.approval
     (item,) = content.checklist
     (source,) = content.sources
     (section,) = source.sections
     version = source.version
     citation = item.source
+    review = item.review
+    if review is None or item.evidence_reference is None:
+        raise ValueError("packet export requires reviewed checklist evidence")
     fence = "~" * max(
         3, 1 + max(map(len, re.findall(r"~+", citation.quote)), default=0)
     )
@@ -299,12 +302,17 @@ def _render_packet_markdown(packet: ApprovedPacket) -> bytes:
         f"- Corpus version: {_markdown_text(content.corpus_version)}\n\n"
         "## Export approval\n\n"
         f"- Approved by: {approval.review.reviewer_id}\n"
-        f"- Approved at (UTC): {approval.review.reviewed_at.astimezone(UTC).isoformat()}\n\n"
+        f"- Approved at (UTC): {approval.review.reviewed_at.astimezone(UTC).isoformat()}\n"
+        f"- Approval reason: {_markdown_text(approval.review.reason)}\n"
+        f"- Approval audit event: {receipt.audit_event.id} (sequence {receipt.audit_event.sequence})\n\n"
         "## Reviewed checklist\n\n"
         f"- Item: {_markdown_text(item.description)}\n"
         f"- Rationale: {_markdown_text(item.rationale)}\n"
         f"- State: {item.state}\n"
-        f"- Evidence reference: {_markdown_text(item.evidence_reference or 'Unavailable')}\n\n"
+        f"- Evidence reference: {_markdown_text(item.evidence_reference)}\n"
+        f"- Evidence reviewer: {review.reviewer_id}\n"
+        f"- Evidence reviewed at (UTC): {review.reviewed_at.astimezone(UTC).isoformat()}\n"
+        f"- Evidence review reason: {_markdown_text(review.reason)}\n\n"
         "## Verified historical citation\n\n"
         f"- Source: [{_markdown_text(source.document.title)}](<{source.document.source_url}>)\n"
         f"- Section: [{_markdown_text(section.locator)}](<{section.citation_url}>)\n"
@@ -458,7 +466,7 @@ def main() -> None:
                 receipt = read_synthetic_packet_approval(*scope)
             elif args.command == "export-packet":
                 approved = read_synthetic_packet_approval(*scope)
-                sys.stdout.buffer.write(_render_packet_markdown(approved.packet))
+                sys.stdout.buffer.write(_render_packet_markdown(approved))
                 return
             elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
