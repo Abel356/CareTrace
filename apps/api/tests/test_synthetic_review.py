@@ -470,7 +470,8 @@ def test_packet_approval_rejects_wrong_or_stale_digest_without_writing(
 
 
 @pytest.mark.parametrize("foreign_tenant", [True, False])
-def test_packet_approval_and_readback_reject_wrong_scope(
+def test_packet_approval_readback_and_export_reject_wrong_scope(
+    review_file: Path,
     review_db: Database,
     reviewed_checklist: SyntheticChecklistReceipt,
     foreign_tenant: bool,
@@ -498,6 +499,11 @@ def test_packet_approval_and_readback_reject_wrong_scope(
     )
     with pytest.raises(ValueError, match="no saved July 1 surveillance override"):
         read_synthetic_packet_approval(review_db, *alternate_scope)
+    assert_packet_export_refused(
+        review_file,
+        *alternate_scope,
+        diagnostic="no saved July 1 surveillance override",
+    )
     assert read_synthetic_packet_approval(review_db, tenant, assessment) == recorded
     assert recorded.audit_event.sequence == 5
 
@@ -699,8 +705,10 @@ def test_packet_readback_rejects_conflicting_indexed_approval_metadata(
         read_synthetic_packet_approval(*scope)
 
 
-def test_saved_approval_cannot_be_used_for_changed_packet_content(
-    review_db: Database, reviewed_checklist: SyntheticChecklistReceipt
+def test_saved_approval_cannot_be_used_to_export_changed_packet_content(
+    review_file: Path,
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
 ) -> None:
     item = reviewed_checklist.item
     scope = (review_db, item.tenant_id, reviewed_checklist.original_assessment_id)
@@ -728,6 +736,12 @@ def test_saved_approval_cannot_be_used_for_changed_packet_content(
         ValueError, match="approval does not match the current packet draft"
     ):
         read_synthetic_packet_approval(*scope)
+    assert_packet_export_refused(
+        review_file,
+        item.tenant_id,
+        reviewed_checklist.original_assessment_id,
+        diagnostic="approval does not match the current packet draft",
+    )
     with review_db.session() as session:
         store = WorkflowStore(session, item.tenant_id)
         assert store.get_approval(draft.id) == receipt.packet
