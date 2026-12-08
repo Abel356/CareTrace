@@ -1,5 +1,35 @@
 # Progress
 
+## December 8, 2026
+
+- Shipped the offline SQLite `export-packet` command for the approved synthetic
+  checklist. It uses the saved tenant-scoped approval and validates the current
+  packet content and its audit event before writing UTF-8 Markdown. The packet
+  carries the provisional label, content digest, reviewer decisions and UTC
+  times, evidence reference, and verified historical quote with its link,
+  offsets, source version, effective interval, retrieval time, and checksum.
+- Ran the documented CLI workflow from a fresh migration through approval and
+  Markdown export. Separate native redirects produced identical bytes and the
+  SQLite checksum stayed the same. Regression checks compared the rendered
+  quote and provenance with the retained snapshot and verified empty stdout for
+  missing approval, foreign or unknown scope, changed content, and missing or
+  conflicting approval audit evidence. Free-text reasons render as literal text.
+- Local verification passed 226 Python tests, 43 web tests, both builds, lint,
+  strict types, both retained snapshot verifiers, key and secret scans, and
+  OpenAPI drift. The local PostgreSQL integration test was skipped and the
+  existing TestClient deprecation warning remains. The configured Git hooks
+  ran with host access after the sandbox blocked the Windows shell launcher.
+  Hosted CI passed 227 Python tests with PostgreSQL and pgvector, and 43 web
+  tests with the OpenAPI contract check.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/48113127313)
+
+### Checkpoints
+
+Eleven commits cover the export, review and audit details, output and rejection
+checks, usage, and the handoff. This single offline command supported eleven
+coherent checkpoints. The December 9 task is to verify saved Markdown against
+the validated approved export.
+
 ## December 7, 2026
 
 - Shipped SQLite `approve-packet` and read-only `show-packet-approval` for the

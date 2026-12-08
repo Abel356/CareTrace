@@ -1,14 +1,12 @@
-# December 8, 2026
+# December 9, 2026
 
-## Render one approved synthetic packet as Markdown
+## Verify a saved synthetic Markdown packet
 
-Add an offline checklist command that opens the selected SQLite database
-read-only and resolves the tenant and assessment through the validated saved
-packet approval. Render deterministic UTF-8 Markdown with a provisional
-inspection-preparation label, the packet digest, approver and UTC approval
-time, the reviewed checklist and evidence reference, and the exact historical
-quote, offsets, link, version, and source provenance.
+Add an offline checklist command that takes a local Markdown file and uses the
+saved tenant-scoped approval to regenerate the expected export in memory.
+Report whether the file matches the approved export byte for byte, and use the
+existing approval checks before reporting a match.
 
-Verify identical output across separate CLI processes and an unchanged SQLite
-file. Reject an unapproved packet, a foreign tenant, and an approval whose
-content or audit evidence fails verification before emitting Markdown.
+Verify a fresh matching export succeeds. Return a nonzero status for an edited
+quote, a changed approval field, a missing file, or invalid approval evidence.
+Confirm verification preserves the file and the SQLite database.
