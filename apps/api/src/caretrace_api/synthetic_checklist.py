@@ -1,5 +1,8 @@
 import argparse
+import re
+import sys
 from datetime import UTC, date, datetime
+from html import escape
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4, uuid5
@@ -272,6 +275,50 @@ def read_synthetic_packet_approval(
         return SyntheticPacketApprovalReceipt(packet=packet, audit_event=event)
 
 
+def _markdown_text(value: str) -> str:
+    line = escape(" ".join(value.splitlines()), quote=False)
+    return re.sub(r"([\\`*_\[\]!~])", r"\\\1", line)
+
+
+def _render_packet_markdown(packet: ApprovedPacket) -> bytes:
+    content, approval = packet.content, packet.approval
+    (item,) = content.checklist
+    (source,) = content.sources
+    (section,) = source.sections
+    version = source.version
+    citation = item.source
+    fence = "~" * max(
+        3, 1 + max(map(len, re.findall(r"~+", citation.quote)), default=0)
+    )
+    return (
+        "# Provisional inspection-preparation packet\n\n"
+        "Synthetic example for inspection preparation. Human approval covers this export.\n\n"
+        f"- Packet ID: {content.id}\n"
+        f"- Packet content SHA-256: `{approval.packet_sha256}`\n"
+        f"- As-of date: {content.as_of}\n"
+        f"- Corpus version: {_markdown_text(content.corpus_version)}\n\n"
+        "## Export approval\n\n"
+        f"- Approved by: {approval.review.reviewer_id}\n"
+        f"- Approved at (UTC): {approval.review.reviewed_at.astimezone(UTC).isoformat()}\n\n"
+        "## Reviewed checklist\n\n"
+        f"- Item: {_markdown_text(item.description)}\n"
+        f"- Rationale: {_markdown_text(item.rationale)}\n"
+        f"- State: {item.state}\n"
+        f"- Evidence reference: {_markdown_text(item.evidence_reference or 'Unavailable')}\n\n"
+        "## Verified historical citation\n\n"
+        f"- Source: [{_markdown_text(source.document.title)}](<{source.document.source_url}>)\n"
+        f"- Section: [{_markdown_text(section.locator)}](<{section.citation_url}>)\n"
+        f"- Jurisdiction: {source.document.jurisdiction}\n"
+        f"- Version: [{_markdown_text(version.version)}](<{version.version_url}>)\n"
+        f"- Effective from: {version.effective_from}\n"
+        f"- Effective until (exclusive): {version.effective_until}\n"
+        f"- Retrieved at (UTC): {version.retrieved_at.astimezone(UTC).isoformat()}\n"
+        f"- Original source SHA-256: `{version.original_sha256}`\n"
+        f"- Citation offsets (Unicode code points): `[{citation.start}, {citation.end})`\n\n"
+        f"{fence}text\n{citation.quote}\n{fence}\n"
+    ).encode()
+
+
 def assign_synthetic_checklist_item(
     database: Database,
     tenant_id: UUID,
@@ -355,6 +402,7 @@ def main() -> None:
     commands.add_parser(
         "show-packet-approval", help="read the saved packet approval and audit event"
     )
+    commands.add_parser("export-packet", help="render the approved packet as Markdown")
     assign = commands.add_parser("assign", help="assign the saved checklist item")
     assign.add_argument(
         "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
@@ -377,7 +425,12 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        read_only = args.command in ("show", "draft-packet", "show-packet-approval")
+        read_only = args.command in (
+            "show",
+            "draft-packet",
+            "show-packet-approval",
+            "export-packet",
+        )
         database = open_review_database(args.database, read_only=read_only)
         try:
             scope = (database, args.tenant_id, args.assessment_id)
@@ -403,6 +456,10 @@ def main() -> None:
                 )
             elif args.command == "show-packet-approval":
                 receipt = read_synthetic_packet_approval(*scope)
+            elif args.command == "export-packet":
+                approved = read_synthetic_packet_approval(*scope)
+                sys.stdout.buffer.write(_render_packet_markdown(approved.packet))
+                return
             elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
                     *scope, owner_id=args.owner_id, actor_id=args.actor_id
