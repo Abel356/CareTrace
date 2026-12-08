@@ -314,7 +314,11 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
         review=ReviewRecord(
             reviewer_id=uuid4(),
             reviewed_at=datetime.now(UTC),
-            reason="Approbation du dossier vérifié.",
+            reason=(
+                "Approbation du dossier vérifié.\n"
+                "![Illustration](https://example.com/image.png) "
+                "<img src='https://example.com/second.png'>"
+            ),
         ),
     )
     command = [
@@ -350,7 +354,11 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     assert (
         f"- Approved at (UTC): {approval.review.reviewed_at.isoformat()}\n" in markdown
     )
-    assert "- Approval reason: Approbation du dossier vérifié.\n" in markdown
+    assert (
+        "- Approval reason: Approbation du dossier vérifié. "
+        r"\!\[Illustration\](https://example.com/image.png) "
+        "&lt;img src='https://example.com/second.png'&gt;\n" in markdown
+    )
     assert (
         f"- Approval audit event: {receipt.audit_event.id} (sequence 5)\n" in markdown
     )
