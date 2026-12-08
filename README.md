@@ -259,7 +259,27 @@ in one SQLite transaction. A mismatched digest or repeated approval returns an
 error. `show-packet-approval` opens the file read-only and verifies that the saved
 content, digest, reviewer, and UTC approval time agree with the current draft
 and the audit history. Both commands print the approval receipt for the
-synthetic workflow. The decision authorizes future rendering of this packet.
+synthetic workflow.
+
+### Export the approved synthetic packet as Markdown
+
+Use the same database, tenant, and assessment after recording the approval.
+In PowerShell 7.4 or later, redirect the Markdown bytes to a local file.
+
+```powershell
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  export-packet > approved-packet.md
+```
+
+`export-packet` opens SQLite read-only and verifies the saved approval against
+the current draft and audit event before writing UTF-8 Markdown to stdout.
+The provisional packet records the approver, evidence review, and exact
+historical quote with its source URL, version, effective interval, retrieval
+time, and offsets. The displayed digest identifies the approved canonical JSON
+content. Separate exports from the same saved receipt produce identical bytes.
+Missing approval, mismatched scope, or invalid evidence returns a diagnostic
+on stderr and leaves stdout empty.
 
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
