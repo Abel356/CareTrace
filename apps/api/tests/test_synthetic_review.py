@@ -287,7 +287,7 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     tenant = reviewed_checklist.item.tenant_id
     assessment = reviewed_checklist.original_assessment_id
     draft = draft_synthetic_packet(review_db, tenant, assessment)
-    approve_synthetic_packet(
+    receipt = approve_synthetic_packet(
         review_db,
         tenant,
         assessment,
@@ -324,7 +324,20 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     assert outputs[0] == outputs[1]
     assert outputs[0].startswith(b"# Provisional inspection-preparation packet\n")
     assert outputs[0].endswith(b"\n") and b"\r" not in outputs[0]
-    assert "Approbation du dossier vérifié." in outputs[0].decode("utf-8")
+    markdown = outputs[0].decode("utf-8")
+    approval = receipt.packet.approval
+    assert f"- Packet content SHA-256: `{draft.content_sha256()}`\n" in markdown
+    assert f"- Approved by: {approval.review.reviewer_id}\n" in markdown
+    assert (
+        f"- Approved at (UTC): {approval.review.reviewed_at.isoformat()}\n" in markdown
+    )
+    assert "- Approval reason: Approbation du dossier vérifié.\n" in markdown
+    assert (
+        f"- Approval audit event: {receipt.audit_event.id} (sequence 5)\n" in markdown
+    )
+    assert "- State: reviewed\n" in markdown
+    assert f"- Evidence reference: {SYNTHETIC_EVIDENCE_REFERENCE}\n" in markdown
+    assert "- Evidence review reason: Protocole fictif vérifié.\n" in markdown
     assert sha256(review_file.read_bytes()).digest() == before
 
 
