@@ -88,6 +88,25 @@ def run_review(
     )
 
 
+def assert_packet_export_refused(
+    path: Path, tenant_id: UUID, assessment_id: UUID, *, diagnostic: str
+) -> None:
+    before = sha256(path.read_bytes()).digest()
+    result = run_review(
+        path,
+        "--tenant-id",
+        str(tenant_id),
+        "--assessment-id",
+        str(assessment_id),
+        "export-packet",
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert diagnostic in result.stderr
+    assert sha256(path.read_bytes()).digest() == before
+
+
 @pytest.fixture
 def review_db(review_file: Path) -> Iterator[Database]:
     database = Database(URL.create("sqlite+pysqlite", database=str(review_file)))
@@ -356,6 +375,17 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     rendered_quote = markdown.split("\n~~~text\n", 1)[1].removesuffix("\n~~~\n")
     assert rendered_quote == section.text[citation.start : citation.end]
     assert sha256(review_file.read_bytes()).digest() == before
+
+
+def test_packet_export_refuses_a_reviewed_draft_without_approval(
+    review_file: Path, reviewed_checklist: SyntheticChecklistReceipt
+) -> None:
+    assert_packet_export_refused(
+        review_file,
+        reviewed_checklist.item.tenant_id,
+        reviewed_checklist.original_assessment_id,
+        diagnostic="no saved approval for this packet",
+    )
 
 
 @pytest.mark.parametrize(
