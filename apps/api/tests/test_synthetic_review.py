@@ -338,6 +338,23 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     assert "- State: reviewed\n" in markdown
     assert f"- Evidence reference: {SYNTHETIC_EVIDENCE_REFERENCE}\n" in markdown
     assert "- Evidence review reason: Protocole fictif vérifié.\n" in markdown
+    manifest, sections = load_verified_snapshot(public_ipac._SNAPSHOTS[1])
+    citation = reviewed_checklist.item.source
+    section = next(entry for entry in sections if entry.id == citation.section_id)
+    assert f"- Section: [{section.locator}](<{section.citation_url}>)\n" in markdown
+    assert f"- Jurisdiction: {manifest.document.jurisdiction}\n" in markdown
+    version = manifest.version
+    assert f"- Version: [{version.version}](<{version.version_url}>)\n" in markdown
+    assert f"- Effective from: {version.effective_from}\n" in markdown
+    assert f"- Effective until (exclusive): {version.effective_until}\n" in markdown
+    assert f"- Retrieved at (UTC): {version.retrieved_at.isoformat()}\n" in markdown
+    assert f"- Original source SHA-256: `{version.original_sha256}`\n" in markdown
+    assert (
+        f"- Citation offsets (Unicode code points): `[{citation.start}, {citation.end})`\n"
+        in markdown
+    )
+    rendered_quote = markdown.split("\n~~~text\n", 1)[1].removesuffix("\n~~~\n")
+    assert rendered_quote == section.text[citation.start : citation.end]
     assert sha256(review_file.read_bytes()).digest() == before
 
 
