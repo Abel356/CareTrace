@@ -1,5 +1,32 @@
 # Progress
 
+## December 9, 2026
+
+- Shipped the offline SQLite `verify-packet` command. It revalidates the
+  tenant-scoped approval and audit event, regenerates the approved Markdown
+  in memory, and compares the saved file byte for byte. Exact matches exit
+  successfully. Mismatches, unavailable files, and invalid evidence return a
+  diagnostic and a nonzero status.
+- Ran the documented workflow from a fresh migration through approval, export,
+  and verification. The valid file preserved the exact historical quote and
+  audit sequence 5. An edited quote, changed approval text, missing file, and
+  foreign tenant were rejected. Regression checks also covered CRLF conversion,
+  trailing bytes, a directory input, and removal of the approval audit event.
+  File hashes confirmed the SQLite database and saved Markdown were preserved.
+- Local verification passed 230 Python tests, 43 web tests, both builds, lint,
+  strict types, both retained snapshot verifiers, secret and key scans, and
+  OpenAPI drift. The existing TestClient warning remains. The live PostgreSQL
+  check was skipped locally and passed in hosted CI, which ran 231 Python tests
+  with PostgreSQL and pgvector and 43 web tests. No task blocker remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/48336089141)
+
+### Checkpoints
+
+Seven commits cover the verifier, matching and refusal cases, usage, and the
+handoff. The single offline command supported seven buildable checkpoints.
+The December 10 plan is to create a fresh synthetic packet ready for separate
+approval through one offline demo setup command.
+
 ## December 8, 2026
 
 - Shipped the offline SQLite `export-packet` command for the approved synthetic

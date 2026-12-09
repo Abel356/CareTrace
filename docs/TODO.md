@@ -1,12 +1,14 @@
-# December 9, 2026
+# December 10, 2026
 
-## Verify a saved synthetic Markdown packet
+## Prepare a synthetic packet for human approval in one offline run
 
-Add an offline checklist command that takes a local Markdown file and uses the
-saved tenant-scoped approval to regenerate the expected export in memory.
-Report whether the file matches the approved export byte for byte, and use the
-existing approval checks before reporting a match.
+Add a demo setup command that initializes a fresh local SQLite database and
+runs the existing bundled surveillance workflow through the reviewed checklist
+and provisional packet draft. Print the tenant ID, original assessment ID,
+and draft content digest for a separate `approve-packet` invocation. Reject a
+database path that already exists.
 
-Verify a fresh matching export succeeds. Return a nonzero status for an edited
-quote, a changed approval field, a missing file, or invalid approval evidence.
-Confirm verification preserves the file and the SQLite database.
+Verify the printed digest matches `draft-packet` in a separate process. Confirm
+the database contains the four existing audit events and export is refused
+until approval is recorded. Then exercise the existing approval, export, and
+saved Markdown verifier commands on that demo database.
