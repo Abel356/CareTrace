@@ -281,6 +281,22 @@ content. Separate exports from the same saved receipt produce identical bytes.
 Missing approval, mismatched scope, or invalid evidence returns a diagnostic
 on stderr and leaves stdout empty.
 
+### Verify a saved synthetic Markdown packet
+
+Use the same database, tenant, and assessment that produced the file.
+
+```powershell
+uv run --locked --offline python -m caretrace_api.synthetic_checklist `
+  --database $db --tenant-id $tenant --assessment-id $assessment `
+  verify-packet approved-packet.md
+```
+
+`verify-packet` revalidates the saved approval and its audit event, regenerates
+the expected Markdown in memory, and reports an exact byte match on stdout.
+Edits, changed line endings, missing files, and invalid approval evidence
+produce a diagnostic on stderr and a nonzero exit status. The selected
+Markdown file and SQLite database are opened read-only.
+
 Run `pnpm run dev:web` in another terminal and open http://127.0.0.1:3000.
 The web server reads the API readiness endpoint. For a different API origin, copy
 `apps/web/.env.example` to `apps/web/.env.local` and set `CARETRACE_API_ORIGIN`.
