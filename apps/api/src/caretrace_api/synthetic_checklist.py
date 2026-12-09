@@ -411,6 +411,10 @@ def main() -> None:
         "show-packet-approval", help="read the saved packet approval and audit event"
     )
     commands.add_parser("export-packet", help="render the approved packet as Markdown")
+    verify = commands.add_parser(
+        "verify-packet", help="compare saved Markdown with the approved packet"
+    )
+    verify.add_argument("markdown_file", type=Path, help="saved packet Markdown file")
     assign = commands.add_parser("assign", help="assign the saved checklist item")
     assign.add_argument(
         "--owner-id", type=UUID, required=True, help="synthetic owner UUID"
@@ -438,6 +442,7 @@ def main() -> None:
             "draft-packet",
             "show-packet-approval",
             "export-packet",
+            "verify-packet",
         )
         database = open_review_database(args.database, read_only=read_only)
         try:
@@ -464,9 +469,23 @@ def main() -> None:
                 )
             elif args.command == "show-packet-approval":
                 receipt = read_synthetic_packet_approval(*scope)
-            elif args.command == "export-packet":
+            elif args.command in ("export-packet", "verify-packet"):
                 approved = read_synthetic_packet_approval(*scope)
-                sys.stdout.buffer.write(_render_packet_markdown(approved))
+                markdown = _render_packet_markdown(approved)
+                if args.command == "export-packet":
+                    sys.stdout.buffer.write(markdown)
+                    return
+                markdown_file: Path = args.markdown_file
+                try:
+                    if not markdown_file.is_file():
+                        parser.error("could not read the selected Markdown file")
+                    with markdown_file.open("rb") as saved:
+                        matches = saved.read(len(markdown) + 1) == markdown
+                except OSError:
+                    parser.error("could not read the selected Markdown file")
+                if not matches:
+                    parser.error("saved Markdown does not match the approved packet")
+                print("Saved Markdown matches the approved packet byte for byte.")
                 return
             elif args.command == "assign":
                 receipt = assign_synthetic_checklist_item(
