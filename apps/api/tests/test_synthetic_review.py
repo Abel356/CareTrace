@@ -397,6 +397,17 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     ]
     assert verified.stderr == b""
     assert packet_file.read_bytes() == outputs[0]
+    missing_file = tmp_path / "missing packet.md"
+    for unreadable_path in (missing_file, tmp_path):
+        refused = subprocess.run(
+            [*command[:-1], "verify-packet", str(unreadable_path)],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        assert refused.returncode == 2 and refused.stdout == b""
+        assert b"could not read the selected Markdown file" in refused.stderr
+    assert not missing_file.exists()
     assert sha256(review_file.read_bytes()).digest() == before
 
 
