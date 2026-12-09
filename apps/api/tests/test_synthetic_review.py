@@ -740,6 +740,7 @@ def test_packet_readback_requires_a_saved_approval_audit_event(
     review_file: Path,
     review_db: Database,
     reviewed_checklist: SyntheticChecklistReceipt,
+    tmp_path: Path,
 ) -> None:
     scope = (
         review_db,
@@ -756,6 +757,14 @@ def test_packet_readback_requires_a_saved_approval_audit_event(
             reason="Synthetic approval.",
         ),
     )
+    cli_scope = ("--tenant-id", str(scope[1]), "--assessment-id", str(scope[2]))
+    exported = run_review(
+        review_file, *cli_scope, "export-packet", module="synthetic_checklist"
+    )
+    assert exported.returncode == 0, exported.stderr
+    packet_file = tmp_path / "previously approved.md"
+    original_markdown = exported.stdout.encode()
+    packet_file.write_bytes(original_markdown)
     with review_db.engine.begin() as connection:
         connection.execute(text("DROP TRIGGER audit_events_no_delete"))
         connection.execute(
@@ -766,6 +775,18 @@ def test_packet_readback_requires_a_saved_approval_audit_event(
     assert_packet_export_refused(
         review_file, *scope[1:], diagnostic="does not match its audit history"
     )
+    before = sha256(review_file.read_bytes()).digest()
+    refused = run_review(
+        review_file,
+        *cli_scope,
+        "verify-packet",
+        str(packet_file),
+        module="synthetic_checklist",
+    )
+    assert refused.returncode == 2 and refused.stdout == ""
+    assert "does not match its audit history" in refused.stderr
+    assert packet_file.read_bytes() == original_markdown
+    assert sha256(review_file.read_bytes()).digest() == before
 
 
 @pytest.mark.parametrize("changed_column", ["packet_sha256", "approval_id"])
