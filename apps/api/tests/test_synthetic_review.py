@@ -302,6 +302,7 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     review_file: Path,
     review_db: Database,
     reviewed_checklist: SyntheticChecklistReceipt,
+    tmp_path: Path,
 ) -> None:
     tenant = reviewed_checklist.item.tenant_id
     assessment = reviewed_checklist.original_assessment_id
@@ -382,6 +383,20 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     )
     rendered_quote = markdown.split("\n~~~text\n", 1)[1].removesuffix("\n~~~\n")
     assert rendered_quote == section.text[citation.start : citation.end]
+    packet_file = tmp_path / "approved packet.md"
+    packet_file.write_bytes(outputs[0])
+    verified = subprocess.run(
+        [*command[:-1], "verify-packet", str(packet_file)],
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    assert verified.returncode == 0, verified.stderr
+    assert verified.stdout.splitlines() == [
+        b"Saved Markdown matches the approved packet byte for byte."
+    ]
+    assert verified.stderr == b""
+    assert packet_file.read_bytes() == outputs[0]
     assert sha256(review_file.read_bytes()).digest() == before
 
 
