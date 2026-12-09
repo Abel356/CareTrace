@@ -400,6 +400,61 @@ def test_packet_export_cli_emits_identical_utf8_bytes_without_writing(
     assert sha256(review_file.read_bytes()).digest() == before
 
 
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        pytest.param(b"shall implement", b"must implement", id="quote"),
+        pytest.param(b"Synthetic approval.", b"Different approval.", id="approval"),
+        pytest.param(b"\n", b"\r\n", id="line-endings"),
+        pytest.param(b"\n~~~\n", b"\n~~~\n\xff", id="trailing-byte"),
+    ],
+)
+def test_verify_packet_rejects_changed_markdown_bytes(
+    review_file: Path,
+    review_db: Database,
+    reviewed_checklist: SyntheticChecklistReceipt,
+    tmp_path: Path,
+    original: bytes,
+    replacement: bytes,
+) -> None:
+    tenant = reviewed_checklist.item.tenant_id
+    assessment = reviewed_checklist.original_assessment_id
+    draft = draft_synthetic_packet(review_db, tenant, assessment)
+    approve_synthetic_packet(
+        review_db,
+        tenant,
+        assessment,
+        expected_sha256=draft.content_sha256(),
+        review=ReviewRecord(
+            reviewer_id=uuid4(),
+            reviewed_at=datetime.now(UTC),
+            reason="Synthetic approval.",
+        ),
+    )
+    scope = ("--tenant-id", str(tenant), "--assessment-id", str(assessment))
+    exported = run_review(
+        review_file, *scope, "export-packet", module="synthetic_checklist"
+    )
+    assert exported.returncode == 0, exported.stderr
+    expected = exported.stdout.encode()
+    changed = expected.replace(original, replacement)
+    assert changed != expected
+    packet_file = tmp_path / "edited packet.md"
+    packet_file.write_bytes(changed)
+    before = sha256(review_file.read_bytes()).digest()
+    result = run_review(
+        review_file,
+        *scope,
+        "verify-packet",
+        str(packet_file),
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 2 and result.stdout == ""
+    assert "saved Markdown does not match the approved packet" in result.stderr
+    assert packet_file.read_bytes() == changed
+    assert sha256(review_file.read_bytes()).digest() == before
+
+
 def test_packet_export_refuses_a_reviewed_draft_without_approval(
     review_file: Path, reviewed_checklist: SyntheticChecklistReceipt
 ) -> None:
