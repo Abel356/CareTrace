@@ -163,6 +163,49 @@ def test_demo_setup_records_four_audit_events_and_no_approval(
         database.dispose()
 
 
+def test_demo_setup_requires_explicit_approval_before_export_and_verification(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> None:
+    path, receipt = prepared_demo
+    assert_packet_export_refused(
+        path,
+        receipt.tenant_id,
+        receipt.original_assessment_id,
+        diagnostic="no saved approval for this packet",
+    )
+    scope = (
+        "--tenant-id",
+        str(receipt.tenant_id),
+        "--assessment-id",
+        str(receipt.original_assessment_id),
+    )
+    approved = run_review(
+        path,
+        *scope,
+        "approve-packet",
+        "--content-sha256",
+        receipt.content_sha256,
+        "--reviewer-id",
+        str(uuid4()),
+        "--reason",
+        "Reviewed the synthetic packet before export.",
+        module="synthetic_checklist",
+    )
+    assert approved.returncode == 0, approved.stderr
+    approval = SyntheticPacketApprovalReceipt.model_validate_json(approved.stdout)
+    assert approval.audit_event.sequence == 5
+    assert approval.audit_event.action is AuditAction.EXPORT_APPROVED
+    exported = run_review(path, *scope, "export-packet", module="synthetic_checklist")
+    assert exported.returncode == 0, exported.stderr
+    markdown = path.with_suffix(".md")
+    markdown.write_bytes(exported.stdout.encode())
+    verified = run_review(
+        path, *scope, "verify-packet", str(markdown), module="synthetic_checklist"
+    )
+    assert verified.returncode == 0, verified.stderr
+    assert "byte for byte" in verified.stdout
+
+
 @pytest.fixture
 def review_db(review_file: Path) -> Iterator[Database]:
     database = Database(URL.create("sqlite+pysqlite", database=str(review_file)))
