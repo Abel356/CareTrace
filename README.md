@@ -115,6 +115,28 @@ template, then run `pnpm run db:migrate`. PostgreSQL requires the server's pgvec
 extension files and a migration role able to install the extension. Use a separate,
 lower-privilege connection for the running API. SQLite is supported for local testing.
 
+### Prepare a synthetic packet in one offline run
+
+From the repository root after setup, choose a new SQLite file in an existing
+directory. The demo applies the migrations, records the bundled synthetic
+policy and evidence reviews, and prepares the provisional packet.
+
+```powershell
+New-Item -ItemType Directory -Force artifacts | Out-Null
+$db = "artifacts/synthetic-demo-$([guid]::NewGuid()).sqlite"
+$demo = uv run --locked --offline python -m caretrace_api.synthetic_demo `
+  --database $db | ConvertFrom-Json
+$tenant = $demo.tenant_id
+$assessment = $demo.original_assessment_id
+$digest = $demo.content_sha256
+```
+
+The command prints the tenant, original assessment, and content digest as JSON.
+It refuses to reuse an existing database. Use `draft-packet` below to inspect
+the provisional content and verify the digest before recording a separate
+`approve-packet` decision. Export requires that recorded approval. The following
+sections also show each manual review step as a separate workflow.
+
 ### Record a synthetic review in SQLite
 
 Run this example from the repository root in PowerShell after setup. The CLI
