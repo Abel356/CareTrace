@@ -237,6 +237,32 @@ def test_demo_setup_removes_a_partial_database_and_can_retry(
     assert path.is_file()
 
 
+def test_demo_setup_allows_one_writer_when_two_processes_use_the_same_path(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "shared demo.sqlite"
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(run_review, path, module="synthetic_demo")
+        second = executor.submit(run_review, path, module="synthetic_demo")
+        winner, refused = sorted(
+            (first.result(), second.result()), key=lambda result: result.returncode
+        )
+
+    assert winner.returncode == 0, winner.stderr
+    assert refused.returncode == 2
+    assert refused.stdout == ""
+    assert "path already exists" in refused.stderr
+    receipt = SyntheticDemoReceipt.model_validate_json(winner.stdout)
+    database = open_review_database(path, read_only=True)
+    try:
+        packet = draft_synthetic_packet(
+            database, receipt.tenant_id, receipt.original_assessment_id
+        )
+        assert packet.content_sha256() == receipt.content_sha256
+    finally:
+        database.dispose()
+
+
 @pytest.fixture
 def review_db(review_file: Path) -> Iterator[Database]:
     database = Database(URL.create("sqlite+pysqlite", database=str(review_file)))
