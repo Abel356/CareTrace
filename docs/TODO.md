@@ -1,14 +1,14 @@
-# December 10, 2026
+# December 11, 2026
 
-## Prepare a synthetic packet for human approval in one offline run
+## Preview a prepared synthetic packet through the local API
 
-Add a demo setup command that initializes a fresh local SQLite database and
-runs the existing bundled surveillance workflow through the reviewed checklist
-and provisional packet draft. Print the tenant ID, original assessment ID,
-and draft content digest for a separate `approve-packet` invocation. Reject a
-database path that already exists.
+Add an opt-in development and test GET route that opens a server-configured
+synthetic demo SQLite file read-only. Use the tenant and original assessment
+IDs printed by the setup command to retrieve the provisional packet, including
+its exact citation and content digest. Keep the route unavailable in production
+and accept the database path only from server configuration.
 
-Verify the printed digest matches `draft-packet` in a separate process. Confirm
-the database contains the four existing audit events and export is refused
-until approval is recorded. Then exercise the existing approval, export, and
-saved Markdown verifier commands on that demo database.
+Verify the response matches `draft-packet` on a freshly prepared demo and
+that the request preserves the SQLite file bytes. Cover disabled configuration,
+foreign tenant or assessment IDs, and missing or invalid saved evidence.
+Regenerate the TypeScript API contract in an isolated checkpoint.

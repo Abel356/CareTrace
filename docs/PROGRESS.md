@@ -1,5 +1,34 @@
 # Progress
 
+## December 10, 2026
+
+- Shipped the offline `caretrace_api.synthetic_demo --database <path>` command.
+  It applies the current SQLite migrations, runs the bundled synthetic
+  surveillance review and checklist workflow, and prints the tenant ID,
+  original assessment ID, and provisional packet digest. It requires a new
+  database path and reserves it exclusively. A failed setup removes the new
+  file so the caller can retry.
+- Reopened the prepared database in independent CLI processes and reproduced
+  the digest with `draft-packet`. Verified the four ordered audit events and
+  empty approval table. Export refused before approval. The separate
+  `approve-packet` invocation recorded sequence 5, and `verify-packet`
+  confirmed that the redirected Markdown export matched byte for byte.
+  Six regressions also cover the saved checklist, preservation of an existing
+  database, failure cleanup and retry, and competing setup processes.
+- Local verification passed 236 Python tests, 43 web tests, both builds, lint,
+  strict types, both snapshot verifiers, private-key and secret scans, and
+  OpenAPI drift. The local PostgreSQL test was skipped. GitHub Actions passed
+  237 Python tests including PostgreSQL with pgvector, and 43 web tests. The
+  upstream TestClient deprecation warning remains. No task blocker remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/48573362435)
+
+### Checkpoints
+
+Ten commits cover the workflow, CLI, six regression cases, quickstart, and
+handoff. This one offline setup command supported ten buildable checkpoints.
+The December 11 plan is a read-only development API preview of the prepared
+provisional packet.
+
 ## December 9, 2026
 
 - Shipped the offline SQLite `verify-packet` command. It revalidates the
