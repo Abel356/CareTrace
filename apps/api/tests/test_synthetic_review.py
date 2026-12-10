@@ -37,6 +37,7 @@ from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_examp
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt
 from caretrace_api.synthetic_review import (
     SyntheticReviewReceipt,
+    open_review_database,
     read_synthetic_override,
     record_synthetic_override,
 )
@@ -139,6 +140,27 @@ def test_demo_setup_digest_matches_separately_reopened_packet(
     (item,) = draft.content.checklist
     assert item.state is EvidenceState.REVIEWED
     assert item.evidence_reference == SYNTHETIC_EVIDENCE_REFERENCE
+
+
+def test_demo_setup_records_four_audit_events_and_no_approval(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> None:
+    path, receipt = prepared_demo
+    database = open_review_database(path, read_only=True)
+    try:
+        with database.session() as session:
+            events = WorkflowStore(session, receipt.tenant_id).list_events()
+            assert [(event.sequence, event.action) for event in events] == [
+                (1, AuditAction.COVERAGE_OVERRIDDEN),
+                (2, AuditAction.EVIDENCE_ASSIGNED),
+                (3, AuditAction.EVIDENCE_SUBMITTED),
+                (4, AuditAction.EVIDENCE_REVIEWED),
+            ]
+            assert (
+                session.scalar(select(func.count()).select_from(export_approvals)) == 0
+            )
+    finally:
+        database.dispose()
 
 
 @pytest.fixture
