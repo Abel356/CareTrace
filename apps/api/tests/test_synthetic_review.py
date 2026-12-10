@@ -206,6 +206,18 @@ def test_demo_setup_requires_explicit_approval_before_export_and_verification(
     assert "byte for byte" in verified.stdout
 
 
+def test_demo_setup_refuses_to_reuse_the_completed_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> None:
+    path, _ = prepared_demo
+    before = sha256(path.read_bytes()).digest()
+    repeated = run_review(path, module="synthetic_demo")
+    assert repeated.returncode == 2
+    assert repeated.stdout == ""
+    assert "path already exists" in repeated.stderr
+    assert sha256(path.read_bytes()).digest() == before
+
+
 @pytest.fixture
 def review_db(review_file: Path) -> Iterator[Database]:
     database = Database(URL.create("sqlite+pysqlite", database=str(review_file)))
