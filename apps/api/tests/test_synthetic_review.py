@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from caretrace_api import public_ipac
+from caretrace_api import public_ipac, synthetic_demo
 from caretrace_api.database import Database
 from caretrace_api.public_snapshot import load_verified_snapshot
 from caretrace_api.review_store import coverage_assessments, policy_versions
@@ -216,6 +216,25 @@ def test_demo_setup_refuses_to_reuse_the_completed_database(
     assert repeated.stdout == ""
     assert "path already exists" in repeated.stderr
     assert sha256(path.read_bytes()).digest() == before
+
+
+def test_demo_setup_removes_a_partial_database_and_can_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "synthetic demo.sqlite"
+
+    def fail_review(*args: object) -> None:
+        raise ValueError("forced failure after synthetic evidence submission")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(synthetic_demo, "review_synthetic_checklist_item", fail_review)
+        with pytest.raises(ValueError, match="forced failure after synthetic evidence"):
+            synthetic_demo.create_synthetic_demo(path)
+
+    assert not path.exists()
+    result = run_review(path, module="synthetic_demo")
+    assert result.returncode == 0, result.stderr
+    assert path.is_file()
 
 
 @pytest.fixture
