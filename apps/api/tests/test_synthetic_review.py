@@ -34,6 +34,7 @@ from caretrace_api.synthetic_checklist import (
     submit_synthetic_checklist_item,
 )
 from caretrace_api.synthetic_coverage import PolicyExample, compare_policy_example
+from caretrace_api.synthetic_demo import SyntheticDemoReceipt
 from caretrace_api.synthetic_review import (
     SyntheticReviewReceipt,
     read_synthetic_override,
@@ -105,6 +106,39 @@ def assert_packet_export_refused(
     assert result.stdout == ""
     assert diagnostic in result.stderr
     assert sha256(path.read_bytes()).digest() == before
+
+
+@pytest.fixture
+def prepared_demo(tmp_path: Path) -> tuple[Path, SyntheticDemoReceipt]:
+    path = tmp_path / "synthetic demo #1.sqlite"
+    result = run_review(path, module="synthetic_demo")
+    assert result.returncode == 0, result.stderr
+    return path, SyntheticDemoReceipt.model_validate_json(result.stdout)
+
+
+def test_demo_setup_digest_matches_separately_reopened_packet(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> None:
+    path, receipt = prepared_demo
+    result = run_review(
+        path,
+        "--tenant-id",
+        str(receipt.tenant_id),
+        "--assessment-id",
+        str(receipt.original_assessment_id),
+        "draft-packet",
+        module="synthetic_checklist",
+    )
+    assert result.returncode == 0, result.stderr
+    draft = SyntheticPacketDraft.model_validate_json(result.stdout)
+    assert draft.status == "provisional"
+    assert draft.content.tenant_id == receipt.tenant_id
+    assert (
+        draft.content.content_sha256() == draft.content_sha256 == receipt.content_sha256
+    )
+    (item,) = draft.content.checklist
+    assert item.state is EvidenceState.REVIEWED
+    assert item.evidence_reference == SYNTHETIC_EVIDENCE_REFERENCE
 
 
 @pytest.fixture
