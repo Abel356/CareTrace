@@ -86,3 +86,27 @@ def test_preview_refuses_other_tenants_and_assessments(
         "error": {"code": "http_404", "message": "Not Found"},
         "request_id": response.headers["X-Request-ID"],
     }
+
+
+@pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
+def test_preview_accepts_only_one_well_formed_id_per_query_key(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    case: str,
+) -> None:
+    scope = packet_scope(prepared_demo[1])
+    if case == "missing":
+        scope.pop("assessment_id")
+    if case == "bad_uuid":
+        scope["tenant_id"] = "invalid"
+    params = list(scope.items())
+    if case == "duplicate":
+        params.append(("tenant_id", scope["tenant_id"]))
+    if case == "database_path":
+        params.append(("database_path", str(prepared_demo[0])))
+    response = packet_client.get(PATH, params=params)
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {"code": "invalid_request", "message": "Request validation failed"},
+        "request_id": response.headers["X-Request-ID"],
+    }
