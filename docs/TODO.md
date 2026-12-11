@@ -1,14 +1,14 @@
-# December 11, 2026
+# December 12, 2026
 
-## Preview a prepared synthetic packet through the local API
+## Show the prepared synthetic packet in the local web workspace
 
-Add an opt-in development and test GET route that opens a server-configured
-synthetic demo SQLite file read-only. Use the tenant and original assessment
-IDs printed by the setup command to retrieve the provisional packet, including
-its exact citation and content digest. Keep the route unavailable in production
-and accept the database path only from server configuration.
+Add an opt-in development and test page that accepts the tenant ID and
+original assessment ID from `synthetic_demo`. Fetch the packet on the server
+through the existing API origin and generated `GET /api/v1/synthetic/ipac/packet`
+contract. Render the provisional status, reviewed checklist item, exact
+source quote and version link, and packet digest.
 
-Verify the response matches `draft-packet` on a freshly prepared demo and
-that the request preserves the SQLite file bytes. Cover disabled configuration,
-foreign tenant or assessment IDs, and missing or invalid saved evidence.
-Regenerate the TypeScript API contract in an isolated checkpoint.
+Verify keyboard submission and accessible result states for a fresh demo,
+an unmatched scope or unverifiable packet, and an unavailable API. Check that
+the displayed quote and digest match `draft-packet` and that the page is
+unavailable in production.

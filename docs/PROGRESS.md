@@ -1,5 +1,34 @@
 # Progress
 
+## December 11, 2026
+
+- Shipped `GET /api/v1/synthetic/ipac/packet` in development and test when
+  `CARETRACE_SYNTHETIC_PACKET_DATABASE` points to a prepared demo. The route
+  loads the server-configured SQLite file read-only and requires the tenant
+  and original assessment IDs. It returns the provisional checklist packet,
+  exact citation and provenance, and canonical content digest. Production
+  excludes the route. The TypeScript contract was regenerated separately.
+- A fresh CLI setup and running loopback API returned the same packet as
+  `draft-packet`. The original Ontario e-Laws v29 version and section metadata,
+  Unicode quote and offsets, and content digest matched. The SQLite hash stayed
+  unchanged. Sixteen HTTP regression cases cover parity, local opt-in, foreign
+  scope, malformed or duplicate IDs, request-supplied paths, missing or altered
+  saved evidence, unavailable databases, and the GET-only route.
+- Local checks passed 252 Python tests and 43 web tests, both builds, Ruff,
+  ESLint, Prettier, strict types, both retained snapshot verifiers, private-key
+  and secret scans, and OpenAPI drift checks. The live PostgreSQL case was
+  skipped locally. Hosted CI passed 253 Python tests including PostgreSQL with
+  pgvector, and 43 web tests. The upstream TestClient deprecation warning
+  remains. No task blocker remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/48832640555)
+
+### Checkpoints
+
+Fourteen commits cover the shared receipt, the opt-in read-only route, HTTP
+regressions, the schema and isolated generated types, usage, and this handoff.
+The one-route scope supported fourteen coherent checkpoints. The December 12
+plan is a local web preview backed by the new endpoint.
+
 ## December 10, 2026
 
 - Shipped the offline `caretrace_api.synthetic_demo --database <path>` command.
