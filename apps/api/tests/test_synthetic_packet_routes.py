@@ -3,6 +3,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from caretrace_api.main import create_app
@@ -69,3 +70,19 @@ def test_preview_matches_cli_without_changing_database(
     assert body["status"] == "provisional"
     assert body["content_sha256"] == receipt.content_sha256
     assert path.read_bytes() == original_bytes
+
+
+@pytest.mark.parametrize("foreign_key", ["tenant_id", "assessment_id"])
+def test_preview_refuses_other_tenants_and_assessments(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    foreign_key: str,
+) -> None:
+    scope = packet_scope(prepared_demo[1])
+    scope[foreign_key] = str(uuid4())
+    response = packet_client.get(PATH, params=scope)
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {"code": "http_404", "message": "Not Found"},
+        "request_id": response.headers["X-Request-ID"],
+    }
