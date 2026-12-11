@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -23,6 +24,7 @@ class Settings(BaseSettings):
     enable_synthetic_ipac: bool = False
     enable_public_ipac: bool = False
     enable_synthetic_coverage: bool = False
+    synthetic_packet_database: Path | None = None
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
     allowed_origins: tuple[str, ...] = ()
     max_request_bytes: int = Field(default=1_048_576, gt=0, le=16_777_216)

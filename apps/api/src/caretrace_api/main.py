@@ -134,5 +134,13 @@ def create_app(
 
         router.include_router(coverage_router)
 
+    if settings.synthetic_packet_database is not None and settings.environment in {
+        "development",
+        "test",
+    }:
+        from caretrace_api.synthetic_packet_routes import create_packet_router
+
+        router.include_router(create_packet_router(settings.synthetic_packet_database))
+
     app.include_router(router)
     return app
