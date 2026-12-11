@@ -137,6 +137,29 @@ the provisional content and verify the digest before recording a separate
 `approve-packet` decision. Export requires that recorded approval. The following
 sections also show each manual review step as a separate workflow.
 
+### Preview the prepared synthetic packet over HTTP
+
+From the terminal where you prepared the demo, point the local API at the
+server-side SQLite file and start it.
+
+```powershell
+$env:CARETRACE_SYNTHETIC_PACKET_DATABASE = (Resolve-Path -LiteralPath $db).Path
+pnpm run dev:api
+```
+
+In a second terminal, set `$tenant` and `$assessment` from the demo receipt's
+`tenant_id` and `original_assessment_id`, then request the provisional packet.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/v1/synthetic/ipac/packet?tenant_id=$tenant&assessment_id=$assessment"
+```
+
+The preview returns the same content, exact citation, and digest as
+`draft-packet`. The API opens the configured demo file read-only. Unknown scope
+or evidence that fails verification returns `404`. A missing or unreadable
+configured database returns `503` for the demo scope. The route is disabled
+until the path is configured and is available only in development and test.
+
 ### Record a synthetic review in SQLite
 
 Run this example from the repository root in PowerShell after setup. The CLI
