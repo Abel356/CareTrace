@@ -12,6 +12,7 @@ def export_openapi(destination: Path) -> None:
         enable_synthetic_ipac=True,
         enable_public_ipac=True,
         enable_synthetic_coverage=True,
+        synthetic_packet_database=Path("schema-only-synthetic-packet.sqlite"),
         allowed_hosts=("localhost",),
         allowed_origins=(),
         max_request_bytes=1_048_576,
