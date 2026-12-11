@@ -10,6 +10,7 @@ from caretrace_api.main import create_app
 from caretrace_api.settings import Settings
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt, create_synthetic_demo
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 PATH = "/api/v1/synthetic/ipac/packet"
 
@@ -110,3 +111,40 @@ def test_preview_accepts_only_one_well_formed_id_per_query_key(
         "error": {"code": "invalid_request", "message": "Request validation failed"},
         "request_id": response.headers["X-Request-ID"],
     }
+
+
+def test_preview_requires_a_server_configured_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path, receipt = prepared_demo
+    monkeypatch.chdir(tmp_path)
+    key = "CARETRACE_SYNTHETIC_PACKET_DATABASE"
+    monkeypatch.delenv(key, raising=False)
+    scope = packet_scope(receipt)
+    settings = Settings(environment="development")
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.get(PATH, params=scope).status_code == 404
+        assert PATH not in client.get("/openapi.json").json()["paths"]
+
+    monkeypatch.setenv(key, str(path))
+    settings = Settings(environment="development")
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        assert client.get(PATH, params=scope).status_code == 200
+
+
+def test_preview_stays_disabled_in_production(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> None:
+    path, receipt = prepared_demo
+    settings = Settings(
+        environment="production",
+        allowed_hosts=("localhost",),
+        database_url=SecretStr("postgresql+psycopg://db.example.test/caretrace"),
+        synthetic_packet_database=path,
+    )
+    app = create_app(settings)
+    assert PATH not in app.openapi()["paths"]
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get(PATH, params=packet_scope(receipt)).status_code == 404
