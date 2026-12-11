@@ -210,3 +210,14 @@ def test_preview_reports_unavailable_database_without_exposing_its_path(
         assert not path.exists()
     else:
         assert path.read_bytes() == contents
+
+
+def test_preview_exposes_only_get(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, receipt = prepared_demo
+    original_bytes = path.read_bytes()
+    response = packet_client.post(PATH, params=packet_scope(receipt))
+    assert response.status_code == 405
+    assert response.headers["Allow"] == "GET"
+    assert path.read_bytes() == original_bytes
