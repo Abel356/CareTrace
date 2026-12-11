@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/synthetic/ipac/packet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview a prepared synthetic IPAC packet */
+        get: operations["preview_synthetic_packet_api_v1_synthetic_ipac_packet_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/livez": {
         parameters: {
             query?: never;
@@ -228,6 +245,40 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** EvidenceChecklistItem */
+        EvidenceChecklistItem: {
+            description: components["schemas"]["Label"];
+            evidence_reference?: components["schemas"]["Label"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            rationale: components["schemas"]["Label"];
+            review?: components["schemas"]["ReviewRecord"] | null;
+            /** Reviewed Assessment Id */
+            reviewed_assessment_id?: string | null;
+            source: components["schemas"]["CitationSpan"];
+            /** @default needed */
+            state: components["schemas"]["EvidenceState"];
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+        };
+        /**
+         * EvidenceState
+         * @enum {string}
+         */
+        EvidenceState: "needed" | "in_progress" | "ready_for_review" | "reviewed";
+        /** GenerationVersions */
+        GenerationVersions: {
+            model_version: components["schemas"]["Label"];
+            prompt_version: components["schemas"]["Label"];
+        };
         /** InsufficientEvidence */
         InsufficientEvidence: {
             /**
@@ -274,6 +325,47 @@ export interface components {
          * @enum {string}
          */
         ObligationReviewStatus: "provisional" | "reviewed" | "rejected";
+        /** PacketContent */
+        PacketContent: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Checklist */
+            checklist: components["schemas"]["EvidenceChecklistItem"][];
+            corpus_version: components["schemas"]["Label"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            generation?: components["schemas"]["GenerationVersions"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sources */
+            sources: components["schemas"]["PacketSource"][];
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+            /**
+             * Unresolved Items
+             * @default []
+             */
+            unresolved_items: components["schemas"]["UnresolvedItem"][];
+        };
+        /** PacketSource */
+        PacketSource: {
+            document: components["schemas"]["SourceDocument"];
+            /** Sections */
+            sections: components["schemas"]["SourceSection"][];
+            version: components["schemas"]["SourceVersion"];
+        };
         /** PolicyAttestation */
         PolicyAttestation: {
             /**
@@ -411,6 +503,23 @@ export interface components {
          * @enum {string}
          */
         SourceKind: "statute" | "regulation" | "inspection_report";
+        /** SourceSection */
+        SourceSection: {
+            citation_url: components["schemas"]["SourceUrl"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            locator: components["schemas"]["Label"];
+            /**
+             * Source Version Id
+             * Format: uuid
+             */
+            source_version_id: string;
+            /** Text */
+            text: string;
+        };
         /** Format: uri */
         SourceUrl: string;
         /** SourceVersion */
@@ -459,6 +568,28 @@ export interface components {
              * @enum {string}
              */
             status: "assessed";
+        };
+        /** SyntheticPacketDraft */
+        SyntheticPacketDraft: {
+            content: components["schemas"]["PacketContent"];
+            content_sha256: components["schemas"]["Sha256"];
+            /**
+             * Status
+             * @default provisional
+             * @constant
+             */
+            status: "provisional";
+        };
+        /** UnresolvedItem */
+        UnresolvedItem: {
+            description: components["schemas"]["Label"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Owner Id */
+            owner_id?: string | null;
         };
     };
     responses: never;
@@ -576,6 +707,56 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    preview_synthetic_packet_api_v1_synthetic_ipac_packet_get: {
+        parameters: {
+            query: {
+                tenant_id: string;
+                assessment_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticPacketDraft"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
