@@ -115,15 +115,19 @@ def test_preview_accepts_only_one_well_formed_id_per_query_key(
     }
 
 
+@pytest.mark.parametrize("empty_setting", [False, True])
 def test_preview_requires_a_server_configured_database(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    empty_setting: bool,
 ) -> None:
     path, receipt = prepared_demo
     monkeypatch.chdir(tmp_path)
     key = "CARETRACE_SYNTHETIC_PACKET_DATABASE"
     monkeypatch.delenv(key, raising=False)
+    if empty_setting:
+        monkeypatch.setenv(key, "")
     scope = packet_scope(receipt)
     settings = Settings(environment="development")
     with TestClient(create_app(settings), base_url="http://localhost") as client:

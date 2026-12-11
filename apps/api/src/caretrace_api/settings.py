@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     max_request_bytes: int = Field(default=1_048_576, gt=0, le=16_777_216)
     database_url: SecretStr | None = None
 
+    @field_validator("synthetic_packet_database", mode="before")
+    @classmethod
+    def ignore_empty_packet_path(cls, path: object) -> object:
+        return None if path == "" else path
+
     @field_validator("allowed_hosts")
     @classmethod
     def validate_hosts(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
