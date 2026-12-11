@@ -1,0 +1,71 @@
+import json
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from caretrace_api.main import create_app
+from caretrace_api.settings import Settings
+from caretrace_api.synthetic_demo import SyntheticDemoReceipt, create_synthetic_demo
+from fastapi.testclient import TestClient
+
+PATH = "/api/v1/synthetic/ipac/packet"
+
+
+@pytest.fixture
+def prepared_demo(tmp_path: Path) -> tuple[Path, SyntheticDemoReceipt]:
+    path = tmp_path / "packet #1.sqlite"
+    return path, create_synthetic_demo(path)
+
+
+@pytest.fixture
+def packet_client(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+) -> Iterator[TestClient]:
+    settings = Settings(environment="test", synthetic_packet_database=prepared_demo[0])
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        yield client
+
+
+def packet_scope(receipt: SyntheticDemoReceipt) -> dict[str, str]:
+    return {
+        "tenant_id": str(receipt.tenant_id),
+        "assessment_id": str(receipt.original_assessment_id),
+    }
+
+
+def test_preview_matches_cli_without_changing_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, receipt = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(receipt)
+    cli = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-m",
+            "caretrace_api.synthetic_checklist",
+            "--database",
+            str(path),
+            "--tenant-id",
+            scope["tenant_id"],
+            "--assessment-id",
+            scope["assessment_id"],
+            "draft-packet",
+        ],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=15,
+    )
+    response = packet_client.get(PATH, params=scope)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body == json.loads(cli.stdout)
+    assert body["status"] == "provisional"
+    assert body["content_sha256"] == receipt.content_sha256
+    assert path.read_bytes() == original_bytes
