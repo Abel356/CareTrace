@@ -9,8 +9,10 @@ import pytest
 from caretrace_api.main import create_app
 from caretrace_api.settings import Settings
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt, create_synthetic_demo
+from caretrace_api.synthetic_review import open_review_database
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import text
 
 PATH = "/api/v1/synthetic/ipac/packet"
 
@@ -148,3 +150,40 @@ def test_preview_stays_disabled_in_production(
     assert PATH not in app.openapi()["paths"]
     with TestClient(app, base_url="http://localhost") as client:
         assert client.get(PATH, params=packet_scope(receipt)).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("trigger", "change"),
+    [
+        pytest.param(
+            "DROP TRIGGER audit_events_no_delete",
+            "DELETE FROM audit_events WHERE action = 'evidence_reviewed'",
+            id="missing-review",
+        ),
+        pytest.param(
+            "DROP TRIGGER source_sections_immutable",
+            "UPDATE source_sections SET text = 'altered evidence'",
+            id="altered-quote",
+        ),
+    ],
+)
+def test_preview_refuses_unverifiable_saved_evidence(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    trigger: str,
+    change: str,
+) -> None:
+    path, receipt = prepared_demo
+    database = open_review_database(path, read_only=False)
+    try:
+        with database.engine.begin() as connection:
+            connection.execute(text(trigger))
+            connection.execute(text(change))
+    finally:
+        database.dispose()
+
+    changed_bytes = path.read_bytes()
+    response = packet_client.get(PATH, params=packet_scope(receipt))
+    assert response.status_code == 404
+    assert response.json()["error"] == {"code": "http_404", "message": "Not Found"}
+    assert path.read_bytes() == changed_bytes
