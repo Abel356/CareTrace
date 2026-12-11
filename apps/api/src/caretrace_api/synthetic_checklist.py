@@ -202,6 +202,15 @@ def draft_synthetic_packet(
         return _build_packet_content(WorkflowStore(session, tenant_id), original_id)
 
 
+def read_synthetic_packet_draft(
+    database: Database, tenant_id: UUID, original_id: UUID
+) -> SyntheticPacketDraft:
+    content = draft_synthetic_packet(database, tenant_id, original_id)
+    return SyntheticPacketDraft(
+        content=content, content_sha256=content.content_sha256()
+    )
+
+
 def _build_packet_content(store: WorkflowStore, original_id: UUID) -> PacketContent:
     saved = _load_checklist_receipt(store, original_id)
     review_event = saved.review_event
@@ -453,10 +462,7 @@ def main() -> None:
                 | SyntheticPacketApprovalReceipt
             )
             if args.command == "draft-packet":
-                content = draft_synthetic_packet(*scope)
-                receipt = SyntheticPacketDraft(
-                    content=content, content_sha256=content.content_sha256()
-                )
+                receipt = read_synthetic_packet_draft(*scope)
             elif args.command == "approve-packet":
                 receipt = approve_synthetic_packet(
                     *scope,
