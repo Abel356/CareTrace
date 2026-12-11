@@ -187,3 +187,26 @@ def test_preview_refuses_unverifiable_saved_evidence(
     assert response.status_code == 404
     assert response.json()["error"] == {"code": "http_404", "message": "Not Found"}
     assert path.read_bytes() == changed_bytes
+
+
+@pytest.mark.parametrize("contents", [None, b"", b"invalid SQLite database"])
+def test_preview_reports_unavailable_database_without_exposing_its_path(
+    tmp_path: Path,
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    contents: bytes | None,
+) -> None:
+    path = tmp_path / "unavailable.sqlite"
+    if contents is not None:
+        path.write_bytes(contents)
+    settings = Settings(environment="test", synthetic_packet_database=path)
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
+        response = client.get(PATH, params=packet_scope(prepared_demo[1]))
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": {"code": "http_503", "message": "Service Unavailable"},
+        "request_id": response.headers["X-Request-ID"],
+    }
+    if contents is None:
+        assert not path.exists()
+    else:
+        assert path.read_bytes() == contents
