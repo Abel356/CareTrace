@@ -221,6 +221,29 @@ it.each([
   expect(report.violations.map(({ id }) => id)).toEqual([]);
 });
 
+it.each(["packet tenant", "item tenant", "review state", "digest"] as const)(
+  "withholds the receipt when the API returns an invalid %s",
+  async (field) => {
+    const packet = packetResponse();
+    const [item] = packet.content.checklist;
+    const invalidate = {
+      "packet tenant": () => (packet.content.tenant_id = scope.assessment_id),
+      "item tenant": () => (item.tenant_id = scope.assessment_id),
+      "review state": () => (item.state = "ready_for_review"),
+      digest: () => (packet.content_sha256 = "bad-digest"),
+    };
+    invalidate[field]();
+    const response = Response.json(packet);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+    expect(screen.getByRole("status").textContent).toMatch(
+      /preview is unavailable/,
+    );
+    expect(screen.queryByRole("blockquote")).toBeNull();
+    expect(screen.queryByText("Packet digest (SHA-256)")).toBeNull();
+  },
+);
+
 it.each([
   ["development", undefined],
   ["test", "false"],
