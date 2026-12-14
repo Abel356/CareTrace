@@ -1,5 +1,6 @@
 import type { paths } from "@caretrace/contracts/api";
 import { fetchApi } from "./api";
+import { isCalendarDate } from "./calendar-date";
 
 const endpoint = "/api/v1/synthetic/ipac/packet";
 export const packetPreviewPath = "/synthetic-packet";
@@ -51,8 +52,17 @@ function getPacketCitation({ content }: Draft) {
   if (!source || !section) return null;
 
   const { document, version } = source;
+  const { effective_from, effective_until } = version;
   const versionUrl = `https://www.ontario.ca/laws/regulation/220246/${version.version}`;
   if (
+    typeof content.as_of !== "string" ||
+    !isCalendarDate(content.as_of) ||
+    typeof effective_from !== "string" ||
+    !isCalendarDate(effective_from) ||
+    typeof effective_until !== "string" ||
+    !isCalendarDate(effective_until) ||
+    content.as_of < effective_from ||
+    content.as_of >= effective_until ||
     document.jurisdiction !== "CA-ON" ||
     typeof document.title !== "string" ||
     version.document_id !== document.id ||
