@@ -29,6 +29,43 @@ function hasReviewedScope(draft: Draft, tenantId: string) {
   );
 }
 
+function getPacketCitation({ content }: Draft) {
+  const [item] = content.checklist;
+  const span = item.source;
+  const source = content.sources.find(
+    ({ version }) => version.id === span.source_version_id,
+  );
+  const section = source?.sections.find(
+    (section) => section.id === span.section_id,
+  );
+  if (!source || !section) return null;
+
+  const { document, version } = source;
+  const versionUrl = `https://www.ontario.ca/laws/regulation/220246/${version.version}`;
+  if (
+    document.jurisdiction !== "CA-ON" ||
+    typeof document.title !== "string" ||
+    version.document_id !== document.id ||
+    section.source_version_id !== version.id ||
+    typeof version.version !== "string" ||
+    !/^v[1-9][0-9]*$/.test(version.version) ||
+    version.version_url !== versionUrl ||
+    section.citation_url !== `${versionUrl}#BK129` ||
+    typeof section.locator !== "string" ||
+    typeof section.text !== "string" ||
+    typeof span.quote !== "string" ||
+    span.quote.length === 0 ||
+    !Number.isSafeInteger(span.start) ||
+    !Number.isSafeInteger(span.end) ||
+    span.start < 0 ||
+    span.end - span.start !== Array.from(span.quote).length ||
+    Array.from(section.text).slice(span.start, span.end).join("") !== span.quote
+  ) {
+    return null;
+  }
+  return { item, document, section, version };
+}
+
 export async function getSyntheticPacket(query: PacketQuery) {
   try {
     const response = await fetchApi(endpoint, new URLSearchParams(query));
@@ -38,7 +75,8 @@ export async function getSyntheticPacket(query: PacketQuery) {
         draft?.status === "provisional" &&
         hasReviewedScope(draft, query.tenant_id)
       ) {
-        return draft;
+        const citation = getPacketCitation(draft);
+        if (citation) return { ...draft, citation };
       }
     }
     if (response.status === 404) {
