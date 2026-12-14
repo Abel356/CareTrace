@@ -200,6 +200,28 @@ it("announces insufficient evidence when the API cannot verify the requested pac
 });
 
 it.each([
+  ["offline API", () => Promise.reject(new Error("Local connection refused"))],
+  ["unavailable database", () => new Response(null, { status: 503 })],
+  ["non-CareTrace 404", () => new Response("Not Found", { status: 404 })],
+  ["invalid JSON", () => new Response("unexpected response")],
+  ["unexpected receipt", () => Response.json({ status: "approved" })],
+] as const)("shows unavailable for an %s", async (_, respond) => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(respond));
+  const { container } = render(
+    await PacketPreview({ searchParams: Promise.resolve(scope) }),
+  );
+  expect(screen.getByRole("status").textContent).toMatch(
+    /preview is unavailable/,
+  );
+  expect(screen.queryByRole("blockquote")).toBeNull();
+  expect(screen.queryByText(digest)).toBeNull();
+  const report = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(report.violations.map(({ id }) => id)).toEqual([]);
+});
+
+it.each([
   ["development", undefined],
   ["test", "false"],
   ["production", "true"],
