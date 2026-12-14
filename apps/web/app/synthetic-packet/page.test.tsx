@@ -1,13 +1,75 @@
 // @vitest-environment jsdom
+import type { components } from "@caretrace/contracts/api";
 import { cleanup, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import snapshot from "../../../../corpus/ontario/220246/v29/manifest.json";
 import PacketPreview from "./page";
 
 const scope = {
   tenant_id: "28e1dc6e-4220-4b33-a60f-6c6175aacdd8",
   assessment_id: "f4d7a989-b6c0-4a54-9c50-188377ae4d2c",
 };
+
+const passage = snapshot.passages.find(
+  ({ locator }) => locator === "s. 102 (2)",
+)!;
+const quote = passage.citation.quote.split("\n(b)")[0];
+const digest = "bd".repeat(32);
+
+function packetResponse(): components["schemas"]["SyntheticPacketDraft"] {
+  return {
+    status: "provisional",
+    content_sha256: digest,
+    content: {
+      id: "synthetic-packet",
+      tenant_id: scope.tenant_id,
+      as_of: "2025-07-01",
+      corpus_version: "ontario-ipac-v29",
+      unresolved_items: [],
+      created_at: "2025-07-02T00:00:00Z",
+      checklist: [
+        {
+          id: "synthetic-item",
+          tenant_id: scope.tenant_id,
+          description:
+            "Gather the surveillance protocol and implementation evidence.",
+          rationale: "Review how the documented measures are implemented.",
+          state: "reviewed",
+          review: {
+            reason: "Reviewed the bundled example.",
+            reviewer_id: "synthetic-reviewer",
+            reviewed_at: "2025-07-02T00:00:00Z",
+          },
+          source: {
+            ...passage.citation,
+            quote,
+            end: passage.citation.start + Array.from(quote).length,
+          },
+        },
+      ],
+      sources: [
+        {
+          document: {
+            ...snapshot.document,
+            jurisdiction: "CA-ON",
+            kind: "regulation",
+          },
+          version: snapshot.version,
+          sections: [
+            {
+              id: passage.section_id,
+              source_version_id: snapshot.version.id,
+              citation_url: passage.citation_url,
+              locator: passage.locator,
+              text: `(2) ${passage.citation.quote}`,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -72,6 +134,50 @@ it.each([
     "-1",
   );
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("shows the provisional receipt with the exact linked quote and digest", async () => {
+  const packet = packetResponse();
+  const fetchMock = vi.fn().mockResolvedValue(Response.json(packet));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("CARETRACE_API_ORIGIN", "http://localhost:8001/ignored");
+  const { container } = render(
+    await PacketPreview({
+      searchParams: Promise.resolve({
+        ...scope,
+        tenant_id: scope.tenant_id.toUpperCase(),
+      }),
+    }),
+  );
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(url.origin).toBe("http://localhost:8001");
+  expect(url.pathname).toBe("/api/v1/synthetic/ipac/packet");
+  expect(Object.fromEntries(url.searchParams)).toEqual(scope);
+  expect(options.cache).toBe("no-store");
+  expect(
+    screen.getByRole("heading", { name: "Provisional packet" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain(
+    "Reviewed evidence item",
+  );
+  expect(
+    screen.getByRole("heading", {
+      name: packet.content.checklist[0].description,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByRole("blockquote").textContent).toBe(quote);
+  expect(
+    screen
+      .getByRole("link", { name: /s\. 102 \(2\).*v29/ })
+      .getAttribute("href"),
+  ).toBe(passage.citation_url);
+  expect(screen.getByText(digest).textContent).toBe(packet.content_sha256);
+  const report = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(report.violations.map(({ id }) => id)).toEqual([]);
 });
 
 it.each([
