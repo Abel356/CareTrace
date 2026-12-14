@@ -71,6 +71,22 @@ it.each([
 );
 
 it.each([
+  ["development", undefined, null],
+  ["development", "true", "/synthetic-packet"],
+  ["test", "true", "/synthetic-packet"],
+  ["production", "true", null],
+] as const)(
+  "gates packet navigation in %s with flag %s",
+  (mode, flag, href) => {
+    vi.stubEnv("NODE_ENV", mode);
+    vi.stubEnv("CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW", flag);
+    render(<Home searchParams={Promise.resolve({})} />);
+    const link = screen.queryByRole("link", { name: "Packet preview" });
+    expect(link?.getAttribute("href") ?? null).toBe(href);
+  },
+);
+
+it.each([
   ["development", "false"],
   ["production", "true"],
 ] as const)(

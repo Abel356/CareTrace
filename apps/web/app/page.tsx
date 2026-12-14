@@ -1,4 +1,9 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import {
+  isPacketPreviewEnabled,
+  packetPreviewPath,
+} from "../lib/synthetic-packet";
 import { PublicIpacPanel } from "./public-ipac-panel";
 import { ServiceStatus, StatusCard } from "./service-status";
 import { SyntheticCoveragePanel } from "./synthetic-coverage-panel";
@@ -29,6 +34,9 @@ export default function Home({
             {showPublicIpac ? <a href="#public-ipac">Citation lookup</a> : null}
             {showSyntheticCoverage ? (
               <a href="#synthetic-coverage">Policy comparison</a>
+            ) : null}
+            {isPacketPreviewEnabled() ? (
+              <Link href={packetPreviewPath}>Packet preview</Link>
             ) : null}
             <a href="#review">Review guidance</a>
           </nav>
