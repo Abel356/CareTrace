@@ -2,6 +2,16 @@ import type { paths } from "@caretrace/contracts/api";
 import { fetchApi } from "./api";
 
 const endpoint = "/api/v1/synthetic/ipac/packet";
+export const packetPreviewPath = "/synthetic-packet";
+
+export function isPacketPreviewEnabled() {
+  return (
+    (process.env.NODE_ENV === "development" ||
+      process.env.NODE_ENV === "test") &&
+    process.env.CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW === "true"
+  );
+}
+
 type Operation = paths[typeof endpoint]["get"];
 export type PacketQuery = Operation["parameters"]["query"];
 type Responses = Operation["responses"];
