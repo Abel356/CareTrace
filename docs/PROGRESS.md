@@ -1,5 +1,33 @@
 # Progress
 
+## December 14, 2026
+
+- Shipped the opt-in `/synthetic-packet` page and workspace link for development
+  and test. The form accepts the two IDs from the demo receipt and uses the
+  existing read-only API and generated TypeScript contract. The page shows the
+  provisional packet, reviewed checklist item, exact historical quote, versioned
+  source link, and packet digest. Missing evidence and unavailable service have
+  distinct accessible messages.
+- A fresh SQLite demo and real browser verified Tab and Enter submission,
+  focus on the result, and a 360-pixel layout. The displayed quote, v29 citation,
+  and digest matched `draft-packet`. A foreign assessment showed insufficient
+  evidence and a stopped API showed unavailable. SQLite bytes stayed unchanged.
+  The production build returned 404 for the direct URL and omitted the workspace
+  link with the flag set.
+- Added 29 web regression cases. Local checks passed 252 Python tests, 72 web
+  tests, both builds, lint, strict types, two snapshot verifiers, key and secret
+  scans, and OpenAPI drift. GitHub Actions passed 253 Python tests including
+  PostgreSQL with pgvector, and 72 web tests. The local PostgreSQL case was
+  skipped, and the existing TestClient deprecation warning remains.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/49355404653)
+
+### Checkpoints
+
+Eighteen commits cover the typed fetch, scope and citation validation, result
+rendering, local route and navigation, responsive fields, regression cases,
+usage instructions, and this handoff. The single-page scope supported eighteen
+coherent checkpoints. No task blocker remains.
+
 ## December 11, 2026
 
 - Shipped `GET /api/v1/synthetic/ipac/packet` in development and test when

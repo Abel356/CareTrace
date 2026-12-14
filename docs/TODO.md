@@ -1,14 +1,13 @@
-# December 12, 2026
+# December 15, 2026
 
-## Show the prepared synthetic packet in the local web workspace
+## Read a recorded synthetic packet approval through the local API
 
-Add an opt-in development and test page that accepts the tenant ID and
-original assessment ID from `synthetic_demo`. Fetch the packet on the server
-through the existing API origin and generated `GET /api/v1/synthetic/ipac/packet`
-contract. Render the provisional status, reviewed checklist item, exact
-source quote and version link, and packet digest.
+Add an opt-in GET route for the prepared synthetic SQLite demo in development
+and test. Reuse the validated `show-packet-approval` workflow with the tenant
+and original assessment IDs. Return the saved packet digest, reviewer, decision
+time, and matching audit event from a read-only connection.
 
-Verify keyboard submission and accessible result states for a fresh demo,
-an unmatched scope or unverifiable packet, and an unavailable API. Check that
-the displayed quote and digest match `draft-packet` and that the page is
-unavailable in production.
+Verify receipt parity with the CLI on a freshly approved demo and unchanged
+database bytes. Cover missing approval, foreign scope, stale content, missing
+audit evidence, and production exclusion. Regenerate the TypeScript contract
+in its own commit.
