@@ -160,6 +160,27 @@ or evidence that fails verification returns `404`. A missing or unreadable
 configured database returns `503` for the demo scope. The route is disabled
 until the path is configured and is available only in development and test.
 
+### View the prepared packet in the local workspace
+
+Keep the configured API running. In a second terminal, start the local web app
+with the preview enabled.
+
+```powershell
+$env:CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW = "true"
+pnpm run dev:web
+```
+
+Open [Packet preview](http://127.0.0.1:3000/synthetic-packet) from the workspace
+and enter the demo receipt's `tenant_id` and `original_assessment_id`. The page
+shows the provisional packet, reviewed evidence item, exact historical quote,
+versioned citation link, and the same SHA-256 digest as `draft-packet`. The page
+and workspace link require the flag in development or test. The web app uses
+`CARETRACE_API_ORIGIN` when the API runs on a different origin.
+
+If the preview reports insufficient evidence, check the two IDs and the API's
+configured demo file. An unreachable API or unreadable configured database
+shows an unavailable message.
+
 ### Record a synthetic review in SQLite
 
 Run this example from the repository root in PowerShell after setup. The CLI
