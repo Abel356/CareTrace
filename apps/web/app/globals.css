@@ -244,6 +244,20 @@ dt {
 .citation-result a {
   color: var(--accent);
 }
+.packet-form label {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.packet-form input {
+  width: 100%;
+}
+.packet-result h3 {
+  margin-top: 0.85rem;
+}
+.packet-result dl {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
 .coverage-policy {
   margin-top: 1.25rem;
 }
