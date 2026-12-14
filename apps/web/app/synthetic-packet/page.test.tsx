@@ -245,6 +245,42 @@ it.each(["packet tenant", "item tenant", "review state", "digest"] as const)(
 );
 
 it.each([
+  "offset",
+  "quote",
+  "section",
+  "version link",
+  "effective interval",
+] as const)(
+  "withholds the receipt when the citation has an invalid %s",
+  async (field) => {
+    const packet = packetResponse();
+    const [source] = packet.content.sources;
+    const [section] = source.sections;
+    const span = packet.content.checklist[0].source;
+    const invalidate = {
+      offset: () => {
+        span.start += 1;
+        span.end += 1;
+      },
+      quote: () => (span.quote = `X${span.quote.slice(1)}`),
+      section: () => (span.section_id = "unknown-section"),
+      "version link": () =>
+        (section.citation_url = section.citation_url.replace("/v29", "/v28")),
+      "effective interval": () => (packet.content.as_of = "2025-08-01"),
+    };
+    invalidate[field]();
+    const response = Response.json(packet);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+    expect(screen.getByRole("status").textContent).toMatch(
+      /preview is unavailable/,
+    );
+    expect(screen.queryByRole("blockquote")).toBeNull();
+    expect(screen.queryByText("Packet digest (SHA-256)")).toBeNull();
+  },
+);
+
+it.each([
   ["development", undefined],
   ["test", "false"],
   ["production", "true"],
