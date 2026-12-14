@@ -180,6 +180,25 @@ it("shows the provisional receipt with the exact linked quote and digest", async
   expect(report.violations.map(({ id }) => id)).toEqual([]);
 });
 
+it("announces insufficient evidence when the API cannot verify the requested packet", async () => {
+  const missing = Response.json(
+    { error: { code: "http_404", message: "Not Found" }, request_id: "demo" },
+    { status: 404 },
+  );
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(missing));
+  const { container } = render(
+    await PacketPreview({ searchParams: Promise.resolve(scope) }),
+  );
+  expect(screen.getByRole("status").textContent).toMatch(
+    /Insufficient evidence/,
+  );
+  expect(screen.queryByRole("blockquote")).toBeNull();
+  const report = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(report.violations.map(({ id }) => id)).toEqual([]);
+});
+
 it.each([
   ["development", undefined],
   ["test", "false"],
