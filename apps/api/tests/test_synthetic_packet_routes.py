@@ -11,6 +11,7 @@ from caretrace_api.settings import Settings
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt, create_synthetic_demo
 from caretrace_api.synthetic_review import open_review_database
 from fastapi.testclient import TestClient
+from httpx import Response
 from pydantic import SecretStr
 from sqlalchemy import text
 
@@ -37,6 +38,14 @@ def packet_scope(receipt: SyntheticDemoReceipt) -> dict[str, str]:
     return {
         "tenant_id": str(receipt.tenant_id),
         "assessment_id": str(receipt.original_assessment_id),
+    }
+
+
+def assert_not_found(response: Response) -> None:
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {"code": "http_404", "message": "Not Found"},
+        "request_id": response.headers["X-Request-ID"],
     }
 
 
@@ -124,6 +133,17 @@ def test_approval_matches_cli_without_changing_database(
     assert path.read_bytes() == original_bytes
 
 
+def test_approval_requires_a_saved_decision(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, demo = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    assert packet_client.get(PATH, params=scope).status_code == 200
+    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert path.read_bytes() == original_bytes
+
+
 @pytest.mark.parametrize("foreign_key", ["tenant_id", "assessment_id"])
 def test_preview_refuses_other_tenants_and_assessments(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
@@ -132,12 +152,7 @@ def test_preview_refuses_other_tenants_and_assessments(
 ) -> None:
     scope = packet_scope(prepared_demo[1])
     scope[foreign_key] = str(uuid4())
-    response = packet_client.get(PATH, params=scope)
-    assert response.status_code == 404
-    assert response.json() == {
-        "error": {"code": "http_404", "message": "Not Found"},
-        "request_id": response.headers["X-Request-ID"],
-    }
+    assert_not_found(packet_client.get(PATH, params=scope))
 
 
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
