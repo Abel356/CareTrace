@@ -327,6 +327,23 @@ content, digest, reviewer, and UTC approval time agree with the current draft
 and the audit history. Both commands print the approval receipt for the
 synthetic workflow.
 
+### Read the approval receipt over HTTP
+
+With the [local packet API](#preview-the-prepared-synthetic-packet-over-http)
+running against the same SQLite file, use the same tenant and original
+assessment IDs after recording the approval.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/v1/synthetic/ipac/packet/approval?tenant_id=$tenant&assessment_id=$assessment"
+```
+
+The GET returns the `show-packet-approval` receipt, including the approved
+packet, `packet.approval.packet_sha256`, the reviewer and UTC decision time in
+`packet.approval.review`, and the matching `export_approved` audit event. The
+route opens the configured database read-only in development and test. It
+returns 404 when the approval cannot be verified for the requested scope, 422
+for invalid query parameters, and 503 when the database is unavailable.
+
 ### Export the approved synthetic packet as Markdown
 
 Use the same database, tenant, and assessment after recording the approval.
