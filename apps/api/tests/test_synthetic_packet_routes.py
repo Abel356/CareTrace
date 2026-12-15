@@ -170,6 +170,32 @@ def test_approval_refuses_other_tenants_and_assessments(
     assert path.read_bytes() == original_bytes
 
 
+@pytest.mark.usefixtures("approved_demo")
+def test_approval_refuses_a_digest_for_an_older_draft(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, demo = prepared_demo
+    database = open_review_database(path, read_only=False)
+    try:
+        with database.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE checklist_items SET payload = "
+                    "json_set(payload, '$.description', 'Edited synthetic request.')"
+                )
+            )
+    finally:
+        database.dispose()
+
+    edited_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    preview = packet_client.get(PATH, params=scope)
+    assert preview.status_code == 200
+    assert preview.json()["content_sha256"] != demo.content_sha256
+    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert path.read_bytes() == edited_bytes
+
+
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
 def test_preview_accepts_only_one_well_formed_id_per_query_key(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
