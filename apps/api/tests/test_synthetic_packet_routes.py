@@ -49,6 +49,16 @@ def assert_not_found(response: Response) -> None:
     }
 
 
+def change_saved_evidence(path: Path, *statements: str) -> None:
+    database = open_review_database(path, read_only=False)
+    try:
+        with database.engine.begin() as connection:
+            for statement in statements:
+                connection.execute(text(statement))
+    finally:
+        database.dispose()
+
+
 def run_packet_cli(path: Path, scope: dict[str, str], *arguments: str) -> str:
     return subprocess.run(
         [
@@ -175,17 +185,11 @@ def test_approval_refuses_a_digest_for_an_older_draft(
     prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
 ) -> None:
     path, demo = prepared_demo
-    database = open_review_database(path, read_only=False)
-    try:
-        with database.engine.begin() as connection:
-            connection.execute(
-                text(
-                    "UPDATE checklist_items SET payload = "
-                    "json_set(payload, '$.description', 'Edited synthetic request.')"
-                )
-            )
-    finally:
-        database.dispose()
+    change_saved_evidence(
+        path,
+        "UPDATE checklist_items SET payload = "
+        "json_set(payload, '$.description', 'Edited synthetic request.')",
+    )
 
     edited_bytes = path.read_bytes()
     scope = packet_scope(demo)
@@ -194,6 +198,37 @@ def test_approval_refuses_a_digest_for_an_older_draft(
     assert preview.json()["content_sha256"] != demo.content_sha256
     assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
     assert path.read_bytes() == edited_bytes
+
+
+@pytest.mark.usefixtures("approved_demo")
+@pytest.mark.parametrize(
+    ("trigger", "change"),
+    [
+        pytest.param(
+            "DROP TRIGGER audit_events_no_delete",
+            "DELETE FROM audit_events WHERE action = 'export_approved'",
+            id="missing-event",
+        ),
+        pytest.param(
+            "DROP TRIGGER audit_events_no_update",
+            "UPDATE audit_events SET actor_id = tenant_id WHERE action = 'export_approved'",
+            id="conflicting-reviewer",
+        ),
+    ],
+)
+def test_approval_requires_matching_audit_evidence(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    trigger: str,
+    change: str,
+) -> None:
+    path, demo = prepared_demo
+    change_saved_evidence(path, trigger, change)
+    changed_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    assert packet_client.get(PATH, params=scope).status_code == 200
+    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert path.read_bytes() == changed_bytes
 
 
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
@@ -283,13 +318,7 @@ def test_preview_refuses_unverifiable_saved_evidence(
     change: str,
 ) -> None:
     path, receipt = prepared_demo
-    database = open_review_database(path, read_only=False)
-    try:
-        with database.engine.begin() as connection:
-            connection.execute(text(trigger))
-            connection.execute(text(change))
-    finally:
-        database.dispose()
+    change_saved_evidence(path, trigger, change)
 
     changed_bytes = path.read_bytes()
     response = packet_client.get(PATH, params=packet_scope(receipt))
