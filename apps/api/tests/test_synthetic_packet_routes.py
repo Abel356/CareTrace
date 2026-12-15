@@ -155,6 +155,21 @@ def test_preview_refuses_other_tenants_and_assessments(
     assert_not_found(packet_client.get(PATH, params=scope))
 
 
+@pytest.mark.usefixtures("approved_demo")
+@pytest.mark.parametrize("foreign_key", ["tenant_id", "assessment_id"])
+def test_approval_refuses_other_tenants_and_assessments(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    foreign_key: str,
+) -> None:
+    path, demo = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    scope[foreign_key] = str(uuid4())
+    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert path.read_bytes() == original_bytes
+
+
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
 def test_preview_accepts_only_one_well_formed_id_per_query_key(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
