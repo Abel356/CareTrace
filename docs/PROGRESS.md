@@ -1,5 +1,32 @@
 # Progress
 
+## December 15, 2026
+
+- Shipped `GET /api/v1/synthetic/ipac/packet/approval` for a server-configured
+  synthetic SQLite demo in development and test. It requires the tenant and
+  original assessment IDs and reuses the CLI's validation of the saved
+  digest, current draft, reviewer, UTC decision time, and matching approval
+  audit event. Its database connection is read-only.
+- A fresh CLI demo and loopback API returned 404 before approval and then
+  returned the same receipt as `show-packet-approval`, down to audit sequence 5.
+  A foreign tenant received 404 and the SQLite SHA-256 stayed unchanged. HTTP
+  coverage includes foreign scope, a stale digest, absent or conflicting audit
+  evidence, invalid query parameters, unavailable databases, and production
+  exclusion.
+- Local verification passed 267 Python tests, 72 web tests, both builds,
+  lint, strict types, both snapshot verifiers, key and secret scans, and
+  OpenAPI drift. The local PostgreSQL case was skipped and the upstream
+  TestClient warning remains. Hosted CI passed Python with PostgreSQL and
+  pgvector, and the web and API contract job.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/49600714706)
+
+### Checkpoints
+
+Twelve commits cover the route, separate generated TypeScript contract,
+regressions, usage, and this handoff. The route checkpoint briefly failed the
+contract drift check until the next commit regenerated the types. The single
+endpoint supported twelve coherent checkpoints. No task blocker remains.
+
 ## December 14, 2026
 
 - Shipped the opt-in `/synthetic-packet` page and workspace link for development

@@ -1,13 +1,12 @@
-# December 15, 2026
+# December 16, 2026
 
-## Read a recorded synthetic packet approval through the local API
+## Show a recorded approval in the local synthetic packet preview
 
-Add an opt-in GET route for the prepared synthetic SQLite demo in development
-and test. Reuse the validated `show-packet-approval` workflow with the tenant
-and original assessment IDs. Return the saved packet digest, reviewer, decision
-time, and matching audit event from a read-only connection.
+Use the generated approval GET contract from the existing opt-in packet page.
+Show the saved digest, reviewer, UTC decision time, and matching audit event
+only when the approval agrees with the displayed packet and requested tenant.
+Keep the provisional preview readable if approval is absent or unavailable.
 
-Verify receipt parity with the CLI on a freshly approved demo and unchanged
-database bytes. Cover missing approval, foreign scope, stale content, missing
-audit evidence, and production exclusion. Regenerate the TypeScript contract
-in its own commit.
+Verify a fresh demo before and after CLI approval, foreign scope, mismatched
+receipts, an unavailable API, and production exclusion. Check the result with
+keyboard navigation and confirm that the SQLite file stays unchanged.
