@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -7,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import SQLAlchemyError
 
+from caretrace_api.database import Database
 from caretrace_api.errors import ErrorEnvelope
 from caretrace_api.synthetic_checklist import (
     SyntheticPacketDraft,
@@ -20,6 +23,22 @@ class PacketQuery(BaseModel):
 
     tenant_id: UUID
     assessment_id: UUID
+
+
+@contextmanager
+def _open_packet_database(path: Path) -> Iterator[Database]:
+    try:
+        database = open_review_database(path, read_only=True)
+    except (OSError, ValueError, SQLAlchemyError):
+        raise HTTPException(status_code=503) from None
+    try:
+        yield database
+    except ValueError:
+        raise HTTPException(status_code=404) from None
+    except (OSError, SQLAlchemyError):
+        raise HTTPException(status_code=503) from None
+    finally:
+        database.dispose()
 
 
 def create_packet_router(path: Path) -> APIRouter:
@@ -37,19 +56,9 @@ def create_packet_router(path: Path) -> APIRouter:
             raise RequestValidationError(
                 [{"loc": ("query",), "msg": "Query parameters must appear once"}]
             )
-        try:
-            database = open_review_database(path, read_only=True)
-        except (OSError, ValueError, SQLAlchemyError):
-            raise HTTPException(status_code=503) from None
-        try:
+        with _open_packet_database(path) as database:
             return read_synthetic_packet_draft(
                 database, query.tenant_id, query.assessment_id
             )
-        except ValueError:
-            raise HTTPException(status_code=404) from None
-        except (OSError, SQLAlchemyError):
-            raise HTTPException(status_code=503) from None
-        finally:
-            database.dispose()
 
     return router
