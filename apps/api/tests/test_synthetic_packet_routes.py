@@ -231,10 +231,12 @@ def test_approval_requires_matching_audit_evidence(
     assert path.read_bytes() == changed_bytes
 
 
+@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
-def test_preview_accepts_only_one_well_formed_id_per_query_key(
+def test_packet_routes_accept_only_one_well_formed_id_per_query_key(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     packet_client: TestClient,
+    route: str,
     case: str,
 ) -> None:
     scope = packet_scope(prepared_demo[1])
@@ -247,7 +249,7 @@ def test_preview_accepts_only_one_well_formed_id_per_query_key(
         params.append(("tenant_id", scope["tenant_id"]))
     if case == "database_path":
         params.append(("database_path", str(prepared_demo[0])))
-    response = packet_client.get(PATH, params=params)
+    response = packet_client.get(route, params=params)
     assert response.status_code == 422
     assert response.json() == {
         "error": {"code": "invalid_request", "message": "Request validation failed"},
@@ -336,10 +338,12 @@ def test_preview_refuses_unverifiable_saved_evidence(
     assert path.read_bytes() == changed_bytes
 
 
+@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
 @pytest.mark.parametrize("contents", [None, b"", b"invalid SQLite database"])
-def test_preview_reports_unavailable_database_without_exposing_its_path(
+def test_packet_routes_report_unavailable_database_without_exposing_its_path(
     tmp_path: Path,
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    route: str,
     contents: bytes | None,
 ) -> None:
     path = tmp_path / "unavailable.sqlite"
@@ -347,7 +351,7 @@ def test_preview_reports_unavailable_database_without_exposing_its_path(
         path.write_bytes(contents)
     settings = Settings(environment="test", synthetic_packet_database=path)
     with TestClient(create_app(settings), base_url="http://localhost") as client:
-        response = client.get(PATH, params=packet_scope(prepared_demo[1]))
+        response = client.get(route, params=packet_scope(prepared_demo[1]))
     assert response.status_code == 503
     assert response.json() == {
         "error": {"code": "http_503", "message": "Service Unavailable"},
@@ -359,12 +363,15 @@ def test_preview_reports_unavailable_database_without_exposing_its_path(
         assert path.read_bytes() == contents
 
 
-def test_preview_exposes_only_get(
-    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
+def test_packet_routes_expose_only_get(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    route: str,
 ) -> None:
     path, receipt = prepared_demo
     original_bytes = path.read_bytes()
-    response = packet_client.post(PATH, params=packet_scope(receipt))
+    response = packet_client.post(route, params=packet_scope(receipt))
     assert response.status_code == 405
     assert response.headers["Allow"] == "GET"
     assert path.read_bytes() == original_bytes
