@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/synthetic/ipac/packet/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a recorded synthetic IPAC packet approval */
+        get: operations["get_synthetic_packet_approval_api_v1_synthetic_ipac_packet_approval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/livez": {
         parameters: {
             query?: never;
@@ -127,6 +144,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApprovedPacket */
+        ApprovedPacket: {
+            approval: components["schemas"]["ExportApproval"];
+            content: components["schemas"]["PacketContent"];
+        };
+        /**
+         * AuditAction
+         * @enum {string}
+         */
+        AuditAction: "assessment_drafted" | "coverage_overridden" | "evidence_assigned" | "evidence_submitted" | "evidence_reviewed" | "export_approved";
+        /** AuditEvent */
+        AuditEvent: {
+            action: components["schemas"]["AuditAction"];
+            /** Actor Id */
+            actor_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Subject Id
+             * Format: uuid
+             */
+            subject_id: string;
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+        };
         /** BuildInformation */
         BuildInformation: {
             /**
@@ -274,6 +329,17 @@ export interface components {
          * @enum {string}
          */
         EvidenceState: "needed" | "in_progress" | "ready_for_review" | "reviewed";
+        /** ExportApproval */
+        ExportApproval: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            packet_sha256: components["schemas"]["Sha256"];
+            review: components["schemas"]["ReviewRecord"];
+            review_protocol_version: components["schemas"]["Label"];
+        };
         /** GenerationVersions */
         GenerationVersions: {
             model_version: components["schemas"]["Label"];
@@ -569,6 +635,11 @@ export interface components {
              */
             status: "assessed";
         };
+        /** SyntheticPacketApprovalReceipt */
+        SyntheticPacketApprovalReceipt: {
+            audit_event: components["schemas"]["AuditEvent"];
+            packet: components["schemas"]["ApprovedPacket"];
+        };
         /** SyntheticPacketDraft */
         SyntheticPacketDraft: {
             content: components["schemas"]["PacketContent"];
@@ -735,6 +806,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyntheticPacketDraft"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_synthetic_packet_approval_api_v1_synthetic_ipac_packet_approval_get: {
+        parameters: {
+            query: {
+                tenant_id: string;
+                assessment_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticPacketApprovalReceipt"];
                 };
             };
             /** @description Not Found */
