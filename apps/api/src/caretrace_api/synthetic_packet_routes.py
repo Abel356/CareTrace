@@ -12,7 +12,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from caretrace_api.database import Database
 from caretrace_api.errors import ErrorEnvelope
 from caretrace_api.synthetic_checklist import (
+    SyntheticPacketApprovalReceipt,
     SyntheticPacketDraft,
+    read_synthetic_packet_approval,
     read_synthetic_packet_draft,
 )
 from caretrace_api.synthetic_review import open_review_database
@@ -23,6 +25,13 @@ class PacketQuery(BaseModel):
 
     tenant_id: UUID
     assessment_id: UUID
+
+
+def _require_unique_query_parameters(request: Request) -> None:
+    if len(request.query_params.multi_items()) != len(PacketQuery.model_fields):
+        raise RequestValidationError(
+            [{"loc": ("query",), "msg": "Query parameters must appear once"}]
+        )
 
 
 @contextmanager
@@ -42,22 +51,33 @@ def _open_packet_database(path: Path) -> Iterator[Database]:
 
 
 def create_packet_router(path: Path) -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(
+        responses={status: {"model": ErrorEnvelope} for status in (404, 422, 503)}
+    )
 
     @router.get(
         "/synthetic/ipac/packet",
-        responses={status: {"model": ErrorEnvelope} for status in (404, 422, 503)},
         summary="Preview a prepared synthetic IPAC packet",
     )
     def preview_synthetic_packet(
         request: Request, query: Annotated[PacketQuery, Query()]
     ) -> SyntheticPacketDraft:
-        if len(request.query_params.multi_items()) != len(PacketQuery.model_fields):
-            raise RequestValidationError(
-                [{"loc": ("query",), "msg": "Query parameters must appear once"}]
-            )
+        _require_unique_query_parameters(request)
         with _open_packet_database(path) as database:
             return read_synthetic_packet_draft(
+                database, query.tenant_id, query.assessment_id
+            )
+
+    @router.get(
+        "/synthetic/ipac/packet/approval",
+        summary="Read a recorded synthetic IPAC packet approval",
+    )
+    def get_synthetic_packet_approval(
+        request: Request, query: Annotated[PacketQuery, Query()]
+    ) -> SyntheticPacketApprovalReceipt:
+        _require_unique_query_parameters(request)
+        with _open_packet_database(path) as database:
+            return read_synthetic_packet_approval(
                 database, query.tenant_id, query.assessment_id
             )
 
