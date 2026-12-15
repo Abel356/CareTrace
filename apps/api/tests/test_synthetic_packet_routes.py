@@ -255,8 +255,9 @@ def test_preview_accepts_only_one_well_formed_id_per_query_key(
     }
 
 
+@pytest.mark.usefixtures("approved_demo")
 @pytest.mark.parametrize("empty_setting", [False, True])
-def test_preview_requires_a_server_configured_database(
+def test_packet_routes_require_a_server_configured_database(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -271,16 +272,22 @@ def test_preview_requires_a_server_configured_database(
     scope = packet_scope(receipt)
     settings = Settings(environment="development")
     with TestClient(create_app(settings), base_url="http://localhost") as client:
-        assert client.get(PATH, params=scope).status_code == 404
-        assert PATH not in client.get("/openapi.json").json()["paths"]
+        paths = client.get("/openapi.json").json()["paths"]
+        for route in (PATH, APPROVAL_PATH):
+            assert_not_found(client.get(route, params=scope))
+            assert route not in paths
 
     monkeypatch.setenv(key, str(path))
     settings = Settings(environment="development")
     with TestClient(create_app(settings), base_url="http://localhost") as client:
-        assert client.get(PATH, params=scope).status_code == 200
+        paths = client.get("/openapi.json").json()["paths"]
+        for route in (PATH, APPROVAL_PATH):
+            assert client.get(route, params=scope).status_code == 200
+            assert route in paths
 
 
-def test_preview_stays_disabled_in_production(
+@pytest.mark.usefixtures("approved_demo")
+def test_packet_routes_stay_disabled_in_production(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
 ) -> None:
     path, receipt = prepared_demo
@@ -291,9 +298,11 @@ def test_preview_stays_disabled_in_production(
         synthetic_packet_database=path,
     )
     app = create_app(settings)
-    assert PATH not in app.openapi()["paths"]
+    paths = app.openapi()["paths"]
     with TestClient(app, base_url="http://localhost") as client:
-        assert client.get(PATH, params=packet_scope(receipt)).status_code == 404
+        for route in (PATH, APPROVAL_PATH):
+            assert route not in paths
+            assert_not_found(client.get(route, params=packet_scope(receipt)))
 
 
 @pytest.mark.parametrize(
