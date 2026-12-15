@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 PATH = "/api/v1/synthetic/ipac/packet"
+APPROVAL_PATH = f"{PATH}/approval"
 
 
 @pytest.fixture
@@ -39,13 +40,8 @@ def packet_scope(receipt: SyntheticDemoReceipt) -> dict[str, str]:
     }
 
 
-def test_preview_matches_cli_without_changing_database(
-    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
-) -> None:
-    path, receipt = prepared_demo
-    original_bytes = path.read_bytes()
-    scope = packet_scope(receipt)
-    cli = subprocess.run(
+def run_packet_cli(path: Path, scope: dict[str, str], *arguments: str) -> str:
+    return subprocess.run(
         [
             sys.executable,
             "-X",
@@ -58,20 +54,73 @@ def test_preview_matches_cli_without_changing_database(
             scope["tenant_id"],
             "--assessment-id",
             scope["assessment_id"],
-            "draft-packet",
+            *arguments,
         ],
         check=True,
         capture_output=True,
         encoding="utf-8",
         timeout=15,
+    ).stdout
+
+
+@pytest.fixture
+def approved_demo(prepared_demo: tuple[Path, SyntheticDemoReceipt]) -> str:
+    path, receipt = prepared_demo
+    reviewer = str(uuid4())
+    run_packet_cli(
+        path,
+        packet_scope(receipt),
+        "approve-packet",
+        "--content-sha256",
+        receipt.content_sha256,
+        "--reviewer-id",
+        reviewer,
+        "--reason",
+        "Verified the synthetic packet and retained citation.",
     )
+    return reviewer
+
+
+def test_preview_matches_cli_without_changing_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, receipt = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(receipt)
+    cli = run_packet_cli(path, scope, "draft-packet")
     response = packet_client.get(PATH, params=scope)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert body == json.loads(cli.stdout)
+    assert body == json.loads(cli)
     assert body["status"] == "provisional"
     assert body["content_sha256"] == receipt.content_sha256
+    assert path.read_bytes() == original_bytes
+
+
+def test_approval_matches_cli_without_changing_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    approved_demo: str,
+    packet_client: TestClient,
+) -> None:
+    path, demo = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    cli = run_packet_cli(path, scope, "show-packet-approval")
+    response = packet_client.get(APPROVAL_PATH, params=scope)
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    body = response.json()
+    assert body == json.loads(cli)
+    approval = body["packet"]["approval"]
+    event = body["audit_event"]
+    assert approval["packet_sha256"] == demo.content_sha256
+    assert approval["review"]["reviewer_id"] == event["actor_id"] == approved_demo
+    assert approval["review"]["reviewed_at"] == event["occurred_at"]
+    assert event["action"] == "export_approved" and event["sequence"] == 5
+    assert event["subject_id"] == body["packet"]["content"]["id"]
+    assert event["tenant_id"] == scope["tenant_id"]
     assert path.read_bytes() == original_bytes
 
 
