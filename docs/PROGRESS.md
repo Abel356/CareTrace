@@ -6,7 +6,8 @@
   page fetches the approval after verifying a provisional draft. It shows the
   approved digest, reviewer ID, UTC decision time, and matching audit event ID
   and sequence when the tenant, packet content, digest, and audit event agree.
-  The provisional draft and citation stay visible if the approval is absent or
+  Approval requires an explicit packet subject ID in the audit event. The
+  provisional draft and citation stay visible if the approval is absent or
   unavailable.
 - A fresh migrated SQLite demo and headless Chrome verified keyboard
   submission, result focus, a 360-pixel layout, the preapproval state, and the
@@ -15,19 +16,21 @@
   a conflicting audit event, approval-only and full API outages, and exclusion
   of the page and workspace link in production. The SQLite SHA-256 stayed the
   same during read-only checks before and after the deliberate CLI approval.
-- Local checks passed 267 Python tests, 86 web tests, both builds, lint, strict
+- Local checks passed 267 Python tests, 87 web tests, both builds, lint, strict
   types, both snapshot verifiers, private-key and secret scans, and OpenAPI
   drift. The local PostgreSQL case was skipped and the upstream TestClient
   warning remains. Windows blocked the Git hook shell, so the configured
-  checks ran directly. Hosted CI passed both jobs, including PostgreSQL with
-  pgvector.
-  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/49947986832)
+  checks ran directly. Hosted CI passed both jobs, with 268 Python tests
+  including live PostgreSQL with pgvector. The last implementation checkpoint
+  adds the missing-subject regression.
+  [Hosted verification](https://github.com/Abel356/CareTrace/actions/runs/49948236558)
+  [Final implementation checks](https://github.com/Abel356/CareTrace/actions/runs/49948489450)
 
 ### Checkpoints
 
-Nine commits cover receipt matching, the scoped read, preview integration,
+Eleven commits cover receipt matching, the scoped read, preview integration,
 regressions for the successful, mismatched and unavailable states, usage, and
-this handoff. The single-page change supported nine coherent checkpoints. No
+the handoff. The single-page change supported eleven coherent checkpoints. No
 task blocker remains.
 
 ## December 15, 2026
