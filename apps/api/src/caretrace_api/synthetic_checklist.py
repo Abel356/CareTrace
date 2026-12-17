@@ -336,6 +336,13 @@ def _render_packet_markdown(receipt: SyntheticPacketApprovalReceipt) -> bytes:
     ).encode()
 
 
+def export_synthetic_packet_markdown(
+    database: Database, tenant_id: UUID, original_id: UUID
+) -> bytes:
+    receipt = read_synthetic_packet_approval(database, tenant_id, original_id)
+    return _render_packet_markdown(receipt)
+
+
 def assign_synthetic_checklist_item(
     database: Database,
     tenant_id: UUID,
@@ -476,8 +483,7 @@ def main() -> None:
             elif args.command == "show-packet-approval":
                 receipt = read_synthetic_packet_approval(*scope)
             elif args.command in ("export-packet", "verify-packet"):
-                approved = read_synthetic_packet_approval(*scope)
-                markdown = _render_packet_markdown(approved)
+                markdown = export_synthetic_packet_markdown(*scope)
                 if args.command == "export-packet":
                     sys.stdout.buffer.write(markdown)
                     return
