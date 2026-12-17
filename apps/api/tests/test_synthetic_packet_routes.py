@@ -17,6 +17,7 @@ from sqlalchemy import text
 
 PATH = "/api/v1/synthetic/ipac/packet"
 APPROVAL_PATH = f"{PATH}/approval"
+MARKDOWN_PATH = f"{PATH}/markdown"
 
 
 @pytest.fixture
@@ -59,7 +60,7 @@ def change_saved_evidence(path: Path, *statements: str) -> None:
         database.dispose()
 
 
-def run_packet_cli(path: Path, scope: dict[str, str], *arguments: str) -> str:
+def run_packet_cli(path: Path, scope: dict[str, str], *arguments: str) -> bytes:
     return subprocess.run(
         [
             sys.executable,
@@ -77,7 +78,6 @@ def run_packet_cli(path: Path, scope: dict[str, str], *arguments: str) -> str:
         ],
         check=True,
         capture_output=True,
-        encoding="utf-8",
         timeout=15,
     ).stdout
 
@@ -140,6 +140,27 @@ def test_approval_matches_cli_without_changing_database(
     assert event["action"] == "export_approved" and event["sequence"] == 5
     assert event["subject_id"] == body["packet"]["content"]["id"]
     assert event["tenant_id"] == scope["tenant_id"]
+    assert path.read_bytes() == original_bytes
+
+
+@pytest.mark.usefixtures("approved_demo")
+def test_markdown_download_matches_raw_cli_bytes_without_changing_database(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+) -> None:
+    path, demo = prepared_demo
+    original_bytes = path.read_bytes()
+    scope = packet_scope(demo)
+    expected = run_packet_cli(path, scope, "export-packet")
+    response = packet_client.get(MARKDOWN_PATH, params=scope)
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "text/markdown; charset=utf-8"
+    assert response.headers["Content-Disposition"] == (
+        'attachment; filename="approved-packet.md"'
+    )
+    assert response.headers["Cache-Control"] == "no-store"
+    assert demo.content_sha256.encode() in response.content
+    assert response.content == expected
     assert path.read_bytes() == original_bytes
 
 
