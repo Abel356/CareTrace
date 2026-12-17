@@ -1,6 +1,7 @@
 import type { paths } from "@caretrace/contracts/api";
 import { fetchApi } from "./api";
 import { isCalendarDate } from "./calendar-date";
+import { getSyntheticPacketApproval } from "./synthetic-packet-approval";
 
 const endpoint = "/api/v1/synthetic/ipac/packet";
 export const packetPreviewPath = "/synthetic-packet";
@@ -96,7 +97,10 @@ export async function getSyntheticPacket(query: PacketQuery) {
         hasReviewedScope(draft, query.tenant_id)
       ) {
         const citation = getPacketCitation(draft);
-        if (citation) return { ...draft, citation };
+        if (citation) {
+          const approval = await getSyntheticPacketApproval(query, draft);
+          return { ...draft, citation, approval };
+        }
       }
     }
     if (response.status === 404) {

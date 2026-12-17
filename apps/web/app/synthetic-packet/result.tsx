@@ -16,6 +16,9 @@ export function PacketResult({ result }: { result: Preview }) {
   }
 
   const { item, document, section, version } = result.citation;
+  const receipt =
+    result.approval.status === "recorded" ? result.approval.receipt : null;
+  const approval = receipt?.packet.approval;
   return (
     <section
       className="citation-result packet-result"
@@ -34,11 +37,39 @@ export function PacketResult({ result }: { result: Preview }) {
         </figcaption>
       </figure>
       <dl>
-        <dt>Packet digest (SHA-256)</dt>
+        <dt>{approval ? "Approved packet" : "Packet"} digest (SHA-256)</dt>
         <dd>
-          <code>{result.content_sha256}</code>
+          <code>{approval?.packet_sha256 ?? result.content_sha256}</code>
         </dd>
       </dl>
+      <section aria-labelledby="packet-approval-heading">
+        <h3 id="packet-approval-heading">Export approval</h3>
+        {receipt && approval ? (
+          <dl>
+            <dt>Reviewer ID</dt>
+            <dd>
+              <code>{approval.review.reviewer_id}</code>
+            </dd>
+            <dt>Decision time (UTC)</dt>
+            <dd>
+              <time dateTime={approval.review.reviewed_at}>
+                {approval.review.reviewed_at}
+              </time>
+            </dd>
+            <dt>Approval audit event</dt>
+            <dd>
+              <code>{receipt.audit_event.id}</code> (sequence{" "}
+              {receipt.audit_event.sequence})
+            </dd>
+          </dl>
+        ) : (
+          <p role="status">
+            {result.approval.status === "absent"
+              ? "No verified approval matches this packet."
+              : "Approval receipt is unavailable. Try again."}
+          </p>
+        )}
+      </section>
     </section>
   );
 }

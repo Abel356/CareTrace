@@ -138,7 +138,12 @@ it.each([
 
 it("shows the provisional receipt with the exact linked quote and digest", async () => {
   const packet = packetResponse();
-  const fetchMock = vi.fn().mockResolvedValue(Response.json(packet));
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(packet))
+    .mockResolvedValueOnce(
+      Response.json({ error: { code: "http_404" } }, { status: 404 }),
+    );
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("CARETRACE_API_ORIGIN", "http://localhost:8001/ignored");
   const { container } = render(
@@ -150,7 +155,7 @@ it("shows the provisional receipt with the exact linked quote and digest", async
     }),
   );
 
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   const [url, options] = fetchMock.mock.calls[0];
   expect(url.origin).toBe("http://localhost:8001");
   expect(url.pathname).toBe("/api/v1/synthetic/ipac/packet");
@@ -159,9 +164,10 @@ it("shows the provisional receipt with the exact linked quote and digest", async
   expect(
     screen.getByRole("heading", { name: "Provisional packet" }),
   ).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toContain(
-    "Reviewed evidence item",
-  );
+  expect(screen.getByText(/Reviewed evidence item/)).toBeTruthy();
+  expect(
+    screen.getByText("No verified approval matches this packet."),
+  ).toBeTruthy();
   expect(
     screen.getByRole("heading", {
       name: packet.content.checklist[0].description,
