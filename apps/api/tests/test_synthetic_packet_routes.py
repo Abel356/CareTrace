@@ -18,6 +18,7 @@ from sqlalchemy import text
 PATH = "/api/v1/synthetic/ipac/packet"
 APPROVAL_PATH = f"{PATH}/approval"
 MARKDOWN_PATH = f"{PATH}/markdown"
+PACKET_PATHS = (PATH, APPROVAL_PATH, MARKDOWN_PATH)
 
 
 @pytest.fixture
@@ -264,7 +265,7 @@ def test_approved_packet_requires_matching_audit_evidence(
     assert path.read_bytes() == changed_bytes
 
 
-@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
+@pytest.mark.parametrize("route", PACKET_PATHS)
 @pytest.mark.parametrize("case", ["missing", "bad_uuid", "duplicate", "database_path"])
 def test_packet_routes_accept_only_one_well_formed_id_per_query_key(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
@@ -308,7 +309,7 @@ def test_packet_routes_require_a_server_configured_database(
     settings = Settings(environment="development")
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         paths = client.get("/openapi.json").json()["paths"]
-        for route in (PATH, APPROVAL_PATH):
+        for route in PACKET_PATHS:
             assert_not_found(client.get(route, params=scope))
             assert route not in paths
 
@@ -316,9 +317,11 @@ def test_packet_routes_require_a_server_configured_database(
     settings = Settings(environment="development")
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         paths = client.get("/openapi.json").json()["paths"]
-        for route in (PATH, APPROVAL_PATH):
+        for route in PACKET_PATHS:
             assert client.get(route, params=scope).status_code == 200
             assert route in paths
+        response = paths[MARKDOWN_PATH]["get"]["responses"]["200"]
+        assert response["content"] == {"text/markdown": {"schema": {"type": "string"}}}
 
 
 @pytest.mark.usefixtures("approved_demo")
@@ -335,7 +338,7 @@ def test_packet_routes_stay_disabled_in_production(
     app = create_app(settings)
     paths = app.openapi()["paths"]
     with TestClient(app, base_url="http://localhost") as client:
-        for route in (PATH, APPROVAL_PATH):
+        for route in PACKET_PATHS:
             assert route not in paths
             assert_not_found(client.get(route, params=packet_scope(receipt)))
 
@@ -372,7 +375,7 @@ def test_packet_refuses_unverifiable_saved_evidence(
     assert path.read_bytes() == changed_bytes
 
 
-@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
+@pytest.mark.parametrize("route", PACKET_PATHS)
 @pytest.mark.parametrize("contents", [None, b"", b"invalid SQLite database"])
 def test_packet_routes_report_unavailable_database_without_exposing_its_path(
     tmp_path: Path,
@@ -397,7 +400,7 @@ def test_packet_routes_report_unavailable_database_without_exposing_its_path(
         assert path.read_bytes() == contents
 
 
-@pytest.mark.parametrize("route", [PATH, APPROVAL_PATH])
+@pytest.mark.parametrize("route", PACKET_PATHS)
 def test_packet_routes_expose_only_get(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     packet_client: TestClient,
