@@ -1,5 +1,37 @@
 # Progress
 
+## December 17, 2026
+
+- Shipped `GET /api/v1/synthetic/ipac/packet/markdown` on the opt-in
+  development and test API. It requires the demo tenant and original
+  assessment IDs, verifies the current draft against the saved approval and
+  matching audit event, and returns the CLI's exact UTF-8 Markdown bytes as
+  `approved-packet.md` with `Cache-Control: no-store`.
+- A fresh migrated SQLite demo and loopback API verified refusal before
+  approval, byte-for-byte parity with `export-packet`, successful CLI
+  verification of the downloaded file, foreign-tenant and foreign-assessment
+  refusal, and refusal after changing the saved source text. The SQLite
+  SHA-256 stayed the same across reads in each state. Seventeen new HTTP
+  cases cover the attachment and refusal paths, including stale approval,
+  missing and conflicting audit evidence, invalid query scope, production
+  exclusion, and unavailable databases.
+- Local verification passed 284 Python tests and 87 web tests, both builds,
+  lint, strict types, both snapshot verifiers, key and secret scans, and
+  OpenAPI contract drift. The local PostgreSQL case was skipped. The existing
+  TestClient deprecation warning remains. Windows blocked the Git hook shell,
+  so the configured staged checks ran directly.
+- Hosted CI passed both jobs for the implementation, including disposable
+  PostgreSQL with pgvector and the web and API contract checks.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/50120478541)
+
+### Checkpoints
+
+Nine commits cover the shared export, attachment route, isolated TypeScript
+contract generated with `pnpm run contracts:generate`, HTTP regression tests,
+usage, and this handoff. The route and generated contract were pushed together
+so the published tip passed contract drift detection. The single endpoint
+supported nine coherent checkpoints. No task blocker remains.
+
 ## December 16, 2026
 
 - Shipped recorded export approval in the opt-in synthetic packet preview. The

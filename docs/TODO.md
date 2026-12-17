@@ -1,12 +1,12 @@
-# December 17, 2026
+# December 18, 2026
 
-## Serve the approved synthetic packet Markdown from the local API
+## Download approved Markdown from the local packet preview
 
-Add a read-only Markdown GET under the existing opt-in development and test
-packet routes. Reuse the CLI export renderer and approval and audit validation.
-Require the same demo tenant and original assessment IDs, and serve the exact
-UTF-8 export as an attachment with `Cache-Control: no-store`.
+Show a Markdown download link in the opt-in synthetic packet preview once a
+matching approval is visible. Use a same-origin GET that forwards the tenant
+and original assessment IDs to the local packet API so it can revalidate the
+approval at download time. Preserve the attachment bytes and no-store policy.
 
-Verify byte-for-byte CLI parity after approval, refusal before approval and
-for foreign scope or changed evidence, production exclusion, and an unchanged
-SQLite file. Regenerate the TypeScript contract in an isolated commit.
+Verify keyboard access, CLI byte parity, the absence of the link before
+approval, refusal after evidence changes, API outage handling, and production
+exclusion.
