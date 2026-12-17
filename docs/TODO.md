@@ -1,12 +1,12 @@
-# December 16, 2026
+# December 17, 2026
 
-## Show a recorded approval in the local synthetic packet preview
+## Serve the approved synthetic packet Markdown from the local API
 
-Use the generated approval GET contract from the existing opt-in packet page.
-Show the saved digest, reviewer, UTC decision time, and matching audit event
-only when the approval agrees with the displayed packet and requested tenant.
-Keep the provisional preview readable if approval is absent or unavailable.
+Add a read-only Markdown GET under the existing opt-in development and test
+packet routes. Reuse the CLI export renderer and approval and audit validation.
+Require the same demo tenant and original assessment IDs, and serve the exact
+UTF-8 export as an attachment with `Cache-Control: no-store`.
 
-Verify a fresh demo before and after CLI approval, foreign scope, mismatched
-receipts, an unavailable API, and production exclusion. Check the result with
-keyboard navigation and confirm that the SQLite file stays unchanged.
+Verify byte-for-byte CLI parity after approval, refusal before approval and
+for foreign scope or changed evidence, production exclusion, and an unchanged
+SQLite file. Regenerate the TypeScript contract in an isolated commit.

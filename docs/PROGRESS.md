@@ -1,5 +1,35 @@
 # Progress
 
+## December 16, 2026
+
+- Shipped recorded export approval in the opt-in synthetic packet preview. The
+  page fetches the approval after verifying a provisional draft. It shows the
+  approved digest, reviewer ID, UTC decision time, and matching audit event ID
+  and sequence when the tenant, packet content, digest, and audit event agree.
+  The provisional draft and citation stay visible if the approval is absent or
+  unavailable.
+- A fresh migrated SQLite demo and headless Chrome verified keyboard
+  submission, result focus, a 360-pixel layout, the preapproval state, and the
+  saved receipt after CLI approval. The reviewer, timestamp, event, digest, and
+  exact historical quote matched the CLI. Loopback checks covered foreign scope,
+  a conflicting audit event, approval-only and full API outages, and exclusion
+  of the page and workspace link in production. The SQLite SHA-256 stayed the
+  same during read-only checks before and after the deliberate CLI approval.
+- Local checks passed 267 Python tests, 86 web tests, both builds, lint, strict
+  types, both snapshot verifiers, private-key and secret scans, and OpenAPI
+  drift. The local PostgreSQL case was skipped and the upstream TestClient
+  warning remains. Windows blocked the Git hook shell, so the configured
+  checks ran directly. Hosted CI passed both jobs, including PostgreSQL with
+  pgvector.
+  [GitHub Actions run](https://github.com/Abel356/CareTrace/actions/runs/49947986832)
+
+### Checkpoints
+
+Nine commits cover receipt matching, the scoped read, preview integration,
+regressions for the successful, mismatched and unavailable states, usage, and
+this handoff. The single-page change supported nine coherent checkpoints. No
+task blocker remains.
+
 ## December 15, 2026
 
 - Shipped `GET /api/v1/synthetic/ipac/packet/approval` for a server-configured
