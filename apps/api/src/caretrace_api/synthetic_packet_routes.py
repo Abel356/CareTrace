@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -14,10 +15,13 @@ from caretrace_api.errors import ErrorEnvelope
 from caretrace_api.synthetic_checklist import (
     SyntheticPacketApprovalReceipt,
     SyntheticPacketDraft,
+    export_synthetic_packet_markdown,
     read_synthetic_packet_approval,
     read_synthetic_packet_draft,
 )
 from caretrace_api.synthetic_review import open_review_database
+
+MARKDOWN_MEDIA_TYPE = "text/markdown"
 
 
 class PacketQuery(BaseModel):
@@ -80,5 +84,29 @@ def create_packet_router(path: Path) -> APIRouter:
             return read_synthetic_packet_approval(
                 database, query.tenant_id, query.assessment_id
             )
+
+    @router.get(
+        "/synthetic/ipac/packet/markdown",
+        summary="Download the approved synthetic IPAC packet",
+        response_class=Response,
+        responses={
+            200: {"content": {MARKDOWN_MEDIA_TYPE: {"schema": {"type": "string"}}}}
+        },
+    )
+    def download_synthetic_packet(
+        request: Request, query: Annotated[PacketQuery, Query()]
+    ) -> Response:
+        _require_unique_query_parameters(request)
+        with _open_packet_database(path) as database:
+            markdown = export_synthetic_packet_markdown(
+                database, query.tenant_id, query.assessment_id
+            )
+        return Response(
+            markdown,
+            media_type=MARKDOWN_MEDIA_TYPE,
+            headers={
+                "Content-Disposition": 'attachment; filename="approved-packet.md"'
+            },
+        )
 
     return router
