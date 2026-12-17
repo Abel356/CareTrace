@@ -177,6 +177,11 @@ versioned citation link, and the same SHA-256 digest as `draft-packet`. The page
 and workspace link require the flag in development or test. The web app uses
 `CARETRACE_API_ORIGIN` when the API runs on a different origin.
 
+After [recording approval](#approve-the-exact-synthetic-packet), submit the same
+IDs again. A matching receipt shows the approved digest, reviewer ID, UTC
+decision time, and audit event ID and sequence. The provisional content remains
+visible when no matching approval is available or the receipt lookup fails.
+
 If the preview reports insufficient evidence, check the two IDs and the API's
 configured demo file. An unreachable API or unreadable configured database
 shows an unavailable message.
