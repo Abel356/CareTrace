@@ -250,6 +250,36 @@ it("shows the matching approval and requests it for the displayed scope", async 
   expect(report.violations.map(({ id }) => id)).toEqual([]);
 });
 
+it.each(["digest", "tenant", "content"] as const)(
+  "withholds approval for mismatched packet %s while retaining the draft",
+  async (field) => {
+    const draft = packetResponse();
+    const receipt = approvalResponse(structuredClone(draft));
+    const invalidate = {
+      digest: () => (receipt.packet.approval.packet_sha256 = "ce".repeat(32)),
+      tenant: () => (receipt.packet.content.tenant_id = scope.assessment_id),
+      content: () => (receipt.packet.content.checklist[0].rationale = "Edited"),
+    };
+    invalidate[field]();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(draft))
+        .mockResolvedValueOnce(Response.json(receipt)),
+    );
+    render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+
+    expect(
+      screen.getByText("Approval receipt is unavailable. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Approved packet digest (SHA-256)")).toBeNull();
+    expect(screen.queryByText(receipt.audit_event.id)).toBeNull();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.getByText(digest)).toBeTruthy();
+  },
+);
+
 it("announces insufficient evidence when the API cannot verify the requested packet", async () => {
   const missing = Response.json(
     { error: { code: "http_404", message: "Not Found" }, request_id: "demo" },
