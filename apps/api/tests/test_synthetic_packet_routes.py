@@ -209,8 +209,11 @@ def test_approved_packet_refuses_other_tenants_and_assessments(
 
 
 @pytest.mark.usefixtures("approved_demo")
-def test_approval_refuses_a_digest_for_an_older_draft(
-    prepared_demo: tuple[Path, SyntheticDemoReceipt], packet_client: TestClient
+@pytest.mark.parametrize("route", [APPROVAL_PATH, MARKDOWN_PATH])
+def test_approved_packet_refuses_a_digest_for_an_older_draft(
+    prepared_demo: tuple[Path, SyntheticDemoReceipt],
+    packet_client: TestClient,
+    route: str,
 ) -> None:
     path, demo = prepared_demo
     change_saved_evidence(
@@ -224,11 +227,12 @@ def test_approval_refuses_a_digest_for_an_older_draft(
     preview = packet_client.get(PATH, params=scope)
     assert preview.status_code == 200
     assert preview.json()["content_sha256"] != demo.content_sha256
-    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert_not_found(packet_client.get(route, params=scope))
     assert path.read_bytes() == edited_bytes
 
 
 @pytest.mark.usefixtures("approved_demo")
+@pytest.mark.parametrize("route", [APPROVAL_PATH, MARKDOWN_PATH])
 @pytest.mark.parametrize(
     ("trigger", "change"),
     [
@@ -244,18 +248,19 @@ def test_approval_refuses_a_digest_for_an_older_draft(
         ),
     ],
 )
-def test_approval_requires_matching_audit_evidence(
+def test_approved_packet_requires_matching_audit_evidence(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     packet_client: TestClient,
     trigger: str,
     change: str,
+    route: str,
 ) -> None:
     path, demo = prepared_demo
     change_saved_evidence(path, trigger, change)
     changed_bytes = path.read_bytes()
     scope = packet_scope(demo)
     assert packet_client.get(PATH, params=scope).status_code == 200
-    assert_not_found(packet_client.get(APPROVAL_PATH, params=scope))
+    assert_not_found(packet_client.get(route, params=scope))
     assert path.read_bytes() == changed_bytes
 
 
@@ -335,6 +340,8 @@ def test_packet_routes_stay_disabled_in_production(
             assert_not_found(client.get(route, params=packet_scope(receipt)))
 
 
+@pytest.mark.usefixtures("approved_demo")
+@pytest.mark.parametrize("route", [PATH, MARKDOWN_PATH])
 @pytest.mark.parametrize(
     ("trigger", "change"),
     [
@@ -350,19 +357,18 @@ def test_packet_routes_stay_disabled_in_production(
         ),
     ],
 )
-def test_preview_refuses_unverifiable_saved_evidence(
+def test_packet_refuses_unverifiable_saved_evidence(
     prepared_demo: tuple[Path, SyntheticDemoReceipt],
     packet_client: TestClient,
     trigger: str,
     change: str,
+    route: str,
 ) -> None:
     path, receipt = prepared_demo
     change_saved_evidence(path, trigger, change)
 
     changed_bytes = path.read_bytes()
-    response = packet_client.get(PATH, params=packet_scope(receipt))
-    assert response.status_code == 404
-    assert response.json()["error"] == {"code": "http_404", "message": "Not Found"}
+    assert_not_found(packet_client.get(route, params=packet_scope(receipt)))
     assert path.read_bytes() == changed_bytes
 
 
