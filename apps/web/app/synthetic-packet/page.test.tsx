@@ -71,6 +71,37 @@ function packetResponse(): components["schemas"]["SyntheticPacketDraft"] {
   };
 }
 
+function approvalResponse(
+  draft: ReturnType<typeof packetResponse>,
+): components["schemas"]["SyntheticPacketApprovalReceipt"] {
+  const reviewer = "3425eccc-bb60-4fd9-af3a-eec584a410d2";
+  const reviewedAt = "2025-07-03T12:34:56.789123Z";
+  return {
+    packet: {
+      content: draft.content,
+      approval: {
+        id: "75c78dd7-b3ce-41ad-b080-0bbbdb8b6808",
+        packet_sha256: draft.content_sha256,
+        review: {
+          reviewer_id: reviewer,
+          reviewed_at: reviewedAt,
+          reason: "Reviewed the example for export.",
+        },
+        review_protocol_version: "synthetic-v1",
+      },
+    },
+    audit_event: {
+      id: "962039a2-7cfe-45b3-a1e3-90f41d2ade80",
+      tenant_id: scope.tenant_id,
+      subject_id: draft.content.id,
+      actor_id: reviewer,
+      action: "export_approved",
+      occurred_at: reviewedAt,
+      sequence: 5,
+    },
+  };
+}
+
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("Page unavailable");
@@ -180,6 +211,39 @@ it("shows the provisional receipt with the exact linked quote and digest", async
       .getAttribute("href"),
   ).toBe(passage.citation_url);
   expect(screen.getByText(digest).textContent).toBe(packet.content_sha256);
+  const report = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(report.violations.map(({ id }) => id)).toEqual([]);
+});
+
+it("shows the matching approval and requests it for the displayed scope", async () => {
+  const draft = packetResponse();
+  const receipt = approvalResponse(draft);
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(draft))
+    .mockResolvedValueOnce(Response.json(receipt));
+  vi.stubGlobal("fetch", fetchMock);
+  const { container } = render(
+    await PacketPreview({ searchParams: Promise.resolve(scope) }),
+  );
+
+  const [url, options] = fetchMock.mock.calls[1];
+  expect(url.pathname).toBe("/api/v1/synthetic/ipac/packet/approval");
+  expect(Object.fromEntries(url.searchParams)).toEqual(scope);
+  expect(options.cache).toBe("no-store");
+  expect(screen.getByText("Approved packet digest (SHA-256)")).toBeTruthy();
+  expect(screen.getByText(digest)).toBeTruthy();
+  expect(
+    screen.getByText(receipt.packet.approval.review.reviewer_id),
+  ).toBeTruthy();
+  expect(screen.getByRole("time").getAttribute("datetime")).toBe(
+    receipt.audit_event.occurred_at,
+  );
+  expect(screen.getByText(receipt.audit_event.id)).toBeTruthy();
+  expect(screen.getByText("(sequence 5)")).toBeTruthy();
+  expect(screen.getByRole("blockquote").textContent).toBe(quote);
   const report = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });
