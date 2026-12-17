@@ -1,13 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
 import type { paths } from "@caretrace/contracts/api";
+import { fetchApi } from "./api";
 import { isCalendarDate } from "./calendar-date";
 
-type Operation = paths["/api/v1/synthetic/ipac/packet/approval"]["get"];
-type Receipt = Operation["responses"][200]["content"]["application/json"];
+const endpoint = "/api/v1/synthetic/ipac/packet/approval";
+type Operation = paths[typeof endpoint]["get"];
+type Responses = Operation["responses"];
+type Receipt = Responses[200]["content"]["application/json"];
+type NotFound = Responses[404]["content"]["application/json"];
 type Draft =
   paths["/api/v1/synthetic/ipac/packet"]["get"]["responses"][200]["content"]["application/json"];
 
-export function matchesPacketApproval(
+function matchesPacketApproval(
   { packet, audit_event: event }: Receipt,
   draft: Draft,
   tenantId: string,
@@ -35,4 +39,28 @@ export function matchesPacketApproval(
     isCalendarDate(reviewedAt.slice(0, 10)) &&
     event.occurred_at === reviewedAt
   );
+}
+
+export async function getSyntheticPacketApproval(
+  query: Operation["parameters"]["query"],
+  draft: Draft,
+) {
+  try {
+    const response = await fetchApi(endpoint, new URLSearchParams(query));
+    if (response.ok) {
+      const receipt = (await response.json()) as Receipt;
+      if (matchesPacketApproval(receipt, draft, query.tenant_id)) {
+        return { status: "recorded", receipt } as const;
+      }
+    }
+    if (response.status === 404) {
+      const error = (await response.json()) as NotFound | null;
+      if (error?.error?.code === "http_404") {
+        return { status: "absent" } as const;
+      }
+    }
+  } catch {
+    return { status: "unavailable" } as const;
+  }
+  return { status: "unavailable" } as const;
 }
