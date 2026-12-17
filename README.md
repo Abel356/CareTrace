@@ -369,6 +369,21 @@ content. Separate exports from the same saved receipt produce identical bytes.
 Missing approval, mismatched scope, or invalid evidence returns a diagnostic
 on stderr and leaves stdout empty.
 
+### Download the approved Markdown over HTTP
+
+With the [local packet API](#preview-the-prepared-synthetic-packet-over-http)
+running against the approved demo, pass its tenant and original assessment IDs.
+
+```powershell
+curl.exe --fail --silent --show-error --output approved-packet.md `
+  "http://127.0.0.1:8000/api/v1/synthetic/ipac/packet/markdown?tenant_id=$tenant&assessment_id=$assessment"
+```
+
+The development and test route opens SQLite read-only. It returns the same
+UTF-8 bytes as `export-packet` as an attachment with `Cache-Control: no-store`.
+An unapproved packet, mismatched scope, or changed evidence returns 404. Invalid
+query parameters return 422, and an unavailable database returns 503.
+
 ### Verify a saved synthetic Markdown packet
 
 Use the same database, tenant, and assessment that produced the file.
