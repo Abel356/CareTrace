@@ -280,6 +280,37 @@ it.each(["digest", "tenant", "content"] as const)(
   },
 );
 
+it.each([
+  { tenant_id: scope.assessment_id },
+  { subject_id: scope.assessment_id },
+  { actor_id: null },
+  { action: "evidence_reviewed" },
+  { occurred_at: "2025-07-03T12:34:56Z" },
+  { sequence: 0 },
+  { id: "" },
+] satisfies Partial<components["schemas"]["AuditEvent"]>[])(
+  "withholds approval when the audit event conflicts at %j",
+  async (change) => {
+    const draft = packetResponse();
+    const receipt = approvalResponse(draft);
+    Object.assign(receipt.audit_event, change);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(draft))
+        .mockResolvedValueOnce(Response.json(receipt)),
+    );
+    render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+
+    expect(
+      screen.getByText("Approval receipt is unavailable. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Reviewer ID")).toBeNull();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+  },
+);
+
 it("announces insufficient evidence when the API cannot verify the requested packet", async () => {
   const missing = Response.json(
     { error: { code: "http_404", message: "Not Found" }, request_id: "demo" },
