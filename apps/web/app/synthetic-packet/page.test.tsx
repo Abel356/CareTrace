@@ -311,12 +311,41 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "a failed connection",
+    () => Promise.reject(new Error("Connection refused")),
+  ],
+  ["a service error", () => new Response(null, { status: 503 })],
+  ["an invalid response", () => new Response("unexpected response")],
+] as const)(
+  "keeps the preview readable after %s during approval lookup",
+  async (_, respond) => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(packetResponse()))
+        .mockImplementationOnce(respond),
+    );
+    render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+
+    expect(
+      screen.getByText("Approval receipt is unavailable. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Reviewer ID")).toBeNull();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.getByText(digest)).toBeTruthy();
+  },
+);
+
 it("announces insufficient evidence when the API cannot verify the requested packet", async () => {
   const missing = Response.json(
     { error: { code: "http_404", message: "Not Found" }, request_id: "demo" },
     { status: 404 },
   );
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(missing));
+  const fetchMock = vi.fn().mockResolvedValue(missing);
+  vi.stubGlobal("fetch", fetchMock);
   const { container } = render(
     await PacketPreview({ searchParams: Promise.resolve(scope) }),
   );
@@ -324,6 +353,8 @@ it("announces insufficient evidence when the API cannot verify the requested pac
     /Insufficient evidence/,
   );
   expect(screen.queryByRole("blockquote")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Export approval" })).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   const report = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });
