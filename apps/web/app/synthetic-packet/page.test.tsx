@@ -311,6 +311,26 @@ it.each([
   },
 );
 
+it("withholds approval when the packet and audit event both omit the subject ID", async () => {
+  const draft = packetResponse();
+  const receipt = approvalResponse(draft);
+  Reflect.deleteProperty(draft.content, "id");
+  Reflect.deleteProperty(receipt.audit_event, "subject_id");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(draft))
+      .mockResolvedValueOnce(Response.json(receipt)),
+  );
+  render(await PacketPreview({ searchParams: Promise.resolve(scope) }));
+
+  expect(
+    screen.getByText("Approval receipt is unavailable. Try again."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Approval audit event")).toBeNull();
+});
+
 it.each([
   [
     "a failed connection",

@@ -23,6 +23,8 @@ function matchesPacketApproval(
     packet.approval.packet_sha256 === draft.content_sha256 &&
     isDeepStrictEqual(packet.content, draft.content) &&
     event.tenant_id === tenantId &&
+    typeof event.subject_id === "string" &&
+    event.subject_id.trim().length > 0 &&
     event.subject_id === draft.content.id &&
     event.action === "export_approved" &&
     typeof event.id === "string" &&
