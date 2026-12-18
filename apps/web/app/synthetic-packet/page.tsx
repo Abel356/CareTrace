@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { packetIdPattern, readPacketId } from "../../lib/packet-scope";
 import {
   getSyntheticPacket,
   isPacketPreviewEnabled,
@@ -7,23 +8,14 @@ import {
 } from "../../lib/synthetic-packet";
 import { PacketResult } from "./result";
 
-const uuidPattern = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
-const uuid = new RegExp(`^${uuidPattern}$`);
-
-function readId(value: string | string[] | undefined) {
-  return typeof value === "string" && uuid.test(value)
-    ? value.toLowerCase()
-    : "";
-}
-
 export default async function PacketPreview({
   searchParams,
 }: Pick<PageProps<typeof packetPreviewPath>, "searchParams">) {
   if (!isPacketPreviewEnabled()) notFound();
 
   const { tenant_id, assessment_id } = await searchParams;
-  const tenantId = readId(tenant_id);
-  const assessmentId = readId(assessment_id);
+  const tenantId = readPacketId(tenant_id);
+  const assessmentId = readPacketId(assessment_id);
   const submitted = tenant_id !== undefined || assessment_id !== undefined;
   const preview =
     tenantId && assessmentId
@@ -52,7 +44,7 @@ export default async function PacketPreview({
             Tenant ID
             <input
               name="tenant_id"
-              pattern={uuidPattern}
+              pattern={packetIdPattern}
               defaultValue={tenantId}
               autoComplete="off"
               spellCheck={false}
@@ -63,7 +55,7 @@ export default async function PacketPreview({
             Original assessment ID
             <input
               name="assessment_id"
-              pattern={uuidPattern}
+              pattern={packetIdPattern}
               defaultValue={assessmentId}
               autoComplete="off"
               spellCheck={false}
