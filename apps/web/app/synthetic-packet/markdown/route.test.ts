@@ -58,3 +58,18 @@ it("fetches the current approval for the exact scope and preserves attachment by
   expect(response.headers.has("set-cookie")).toBe(false);
   expect(await response.bytes()).toEqual(bytes);
 });
+
+it.each([
+  "",
+  `tenant_id=${scope.tenant_id}`,
+  `tenant_id=invalid&assessment_id=${scope.assessment_id}`,
+  `${query}&tenant_id=${scope.tenant_id}`,
+  `${query}&assessment_id=${scope.assessment_id}`,
+  `${query}&path=other.md`,
+])("rejects invalid or ambiguous query scope: %s", async (params) => {
+  const response = await GET(request(params));
+  expect(response.status).toBe(422);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.has("content-disposition")).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
