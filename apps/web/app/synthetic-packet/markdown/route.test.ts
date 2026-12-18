@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GET } from "./route";
+
+const scope = {
+  tenant_id: "28e1dc6e-4220-4b33-a60f-6c6175aacdd8",
+  assessment_id: "f4d7a989-b6c0-4a54-9c50-188377ae4d2c",
+};
+const query = new URLSearchParams(scope).toString();
+const attachment = 'attachment; filename="approved-packet.md"';
+const markdownType = "text/markdown; charset=utf-8";
+const fetchMock = vi.fn();
+
+function request(params = query) {
+  return new Request(
+    `http://localhost:3000/synthetic-packet/markdown?${params}`,
+  );
+}
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW", "true");
+  vi.stubEnv("CARETRACE_API_ORIGIN", "http://localhost:8001");
+  vi.stubGlobal("fetch", fetchMock.mockReset());
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+it("fetches the current approval for the exact scope and preserves attachment bytes", async () => {
+  const bytes = new TextEncoder().encode("\ufeff# Packet — l’équipe\r\n\n");
+  fetchMock.mockResolvedValue(
+    new Response(bytes, {
+      headers: {
+        "Content-Type": markdownType,
+        "Content-Disposition": attachment,
+        "Set-Cookie": "upstream=sample",
+      },
+    }),
+  );
+  const uppercaseTenant = query.replace(
+    scope.tenant_id,
+    scope.tenant_id.toUpperCase(),
+  );
+  const response = await GET(request(uppercaseTenant));
+
+  expect(fetchMock).toHaveBeenCalledOnce();
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(url.origin).toBe("http://localhost:8001");
+  expect(url.pathname).toBe("/api/v1/synthetic/ipac/packet/markdown");
+  expect(Object.fromEntries(url.searchParams)).toEqual(scope);
+  expect(options).toMatchObject({ cache: "no-store", redirect: "error" });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe(markdownType);
+  expect(response.headers.get("content-disposition")).toBe(attachment);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.has("set-cookie")).toBe(false);
+  expect(await response.bytes()).toEqual(bytes);
+});
