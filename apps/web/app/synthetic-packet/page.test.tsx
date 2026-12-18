@@ -16,6 +16,7 @@ const passage = snapshot.passages.find(
 )!;
 const quote = passage.citation.quote.split("\n(b)")[0];
 const digest = "bd".repeat(32);
+const downloadLink = { name: "Download approved Markdown" };
 
 function packetResponse(): components["schemas"]["SyntheticPacketDraft"] {
   return {
@@ -199,6 +200,7 @@ it("shows the provisional receipt with the exact linked quote and digest", async
   expect(
     screen.getByText("No verified approval matches this packet."),
   ).toBeTruthy();
+  expect(screen.queryByRole("link", downloadLink)).toBeNull();
   expect(
     screen.getByRole("heading", {
       name: packet.content.checklist[0].description,
@@ -243,6 +245,10 @@ it("shows the matching approval and requests it for the displayed scope", async 
   );
   expect(screen.getByText(receipt.audit_event.id)).toBeTruthy();
   expect(screen.getByText("(sequence 5)")).toBeTruthy();
+  expect(screen.getByRole("link", downloadLink).getAttribute("href")).toBe(
+    `/synthetic-packet/markdown?${new URLSearchParams(scope)}`,
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("blockquote").textContent).toBe(quote);
   const report = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
@@ -274,6 +280,7 @@ it.each(["digest", "tenant", "content"] as const)(
       screen.getByText("Approval receipt is unavailable. Try again."),
     ).toBeTruthy();
     expect(screen.queryByText("Approved packet digest (SHA-256)")).toBeNull();
+    expect(screen.queryByRole("link", downloadLink)).toBeNull();
     expect(screen.queryByText(receipt.audit_event.id)).toBeNull();
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
     expect(screen.getByText(digest)).toBeTruthy();
@@ -354,6 +361,7 @@ it.each([
       screen.getByText("Approval receipt is unavailable. Try again."),
     ).toBeTruthy();
     expect(screen.queryByText("Reviewer ID")).toBeNull();
+    expect(screen.queryByRole("link", downloadLink)).toBeNull();
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
     expect(screen.getByText(digest)).toBeTruthy();
   },
