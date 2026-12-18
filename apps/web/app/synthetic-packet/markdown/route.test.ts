@@ -73,3 +73,16 @@ it.each([
   expect(response.headers.has("content-disposition")).toBe(false);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["development", undefined],
+  ["test", "false"],
+  ["production", "true"],
+] as const)("disables the download in %s with flag %s", async (mode, flag) => {
+  vi.stubEnv("NODE_ENV", mode);
+  vi.stubEnv("CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW", flag);
+  const response = await GET(request());
+  expect(response.status).toBe(404);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
