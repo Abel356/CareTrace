@@ -1,8 +1,17 @@
-import type { getSyntheticPacket } from "../../lib/synthetic-packet";
+import type {
+  getSyntheticPacket,
+  PacketQuery,
+} from "../../lib/synthetic-packet";
 
 type Preview = Awaited<ReturnType<typeof getSyntheticPacket>>;
 
-export function PacketResult({ result }: { result: Preview }) {
+export function PacketResult({
+  result,
+  scope,
+}: {
+  result: Preview;
+  scope: PacketQuery;
+}) {
   if (result.status === "insufficient_evidence") {
     return (
       <p role="status">
@@ -69,6 +78,11 @@ export function PacketResult({ result }: { result: Preview }) {
               : "Approval receipt is unavailable. Try again."}
           </p>
         )}
+        {receipt ? (
+          <a href={`/synthetic-packet/markdown?${new URLSearchParams(scope)}`}>
+            Download approved Markdown
+          </a>
+        ) : null}
       </section>
     </section>
   );

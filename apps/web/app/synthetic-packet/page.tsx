@@ -17,13 +17,9 @@ export default async function PacketPreview({
   const tenantId = readPacketId(tenant_id);
   const assessmentId = readPacketId(assessment_id);
   const submitted = tenant_id !== undefined || assessment_id !== undefined;
+  const scope = { tenant_id: tenantId, assessment_id: assessmentId };
   const preview =
-    tenantId && assessmentId
-      ? await getSyntheticPacket({
-          tenant_id: tenantId,
-          assessment_id: assessmentId,
-        })
-      : null;
+    tenantId && assessmentId ? await getSyntheticPacket(scope) : null;
 
   return (
     <main className="page">
@@ -67,7 +63,7 @@ export default async function PacketPreview({
         {submitted ? (
           <div id="packet-feedback" tabIndex={-1}>
             {preview ? (
-              <PacketResult result={preview} />
+              <PacketResult result={preview} scope={scope} />
             ) : (
               <p role="status">Enter both IDs in UUID format.</p>
             )}
