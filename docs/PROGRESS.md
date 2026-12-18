@@ -1,5 +1,33 @@
 # Progress
 
+## December 18, 2026
+
+- Shipped **Download approved Markdown** in the opt-in synthetic packet preview.
+  The link appears with a matching approval receipt and uses the preview's
+  tenant and original assessment IDs. The same-origin GET asks the local API to
+  revalidate the saved approval and audit event for each request. It delivers
+  `approved-packet.md` with the original UTF-8 bytes and `Cache-Control: no-store`.
+- A fresh migrated synthetic SQLite demo, FastAPI, and Next.js verified the
+  browser download with Tab and Enter at a 360-pixel viewport. The saved file
+  matched the CLI export byte for byte and passed `verify-packet`. Before
+  approval the link was absent and the direct GET returned 404. Foreign scope
+  and changed evidence returned 404, a stopped API returned 503, and a production
+  server returned 404 even with the flag set. SQLite checksums stayed stable
+  across read-only requests in each state.
+- Local checks passed 284 Python tests, 103 web tests including 16 new route
+  cases, both builds, lint, strict types, v28 and v29 snapshot verification,
+  secret and private-key scans, and OpenAPI drift. Local verification skipped
+  the live PostgreSQL case and emitted the existing TestClient warning. The
+  Windows Git hook launcher was blocked, so its configured checks ran directly.
+  [Implementation CI](https://github.com/Abel356/CareTrace/actions/runs/50358001289)
+
+### Checkpoints
+
+Eleven commits cover shared scope validation, the opt-in web route and preview
+link, regression coverage, usage and this handoff. The single download flow
+supported eleven coherent checkpoints. The next task is a repeatable loopback
+smoke check for the CLI-to-browser export workflow.
+
 ## December 17, 2026
 
 - Shipped `GET /api/v1/synthetic/ipac/packet/markdown` on the opt-in
