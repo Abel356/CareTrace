@@ -98,6 +98,45 @@ it("honors a fresh upstream refusal even after the same URL served a download", 
 });
 
 it.each([
+  ["connection failure", () => Promise.reject(new Error("internal details"))],
+  ["unavailable API", () => new Response("internal details", { status: 503 })],
+  ["unexpected response", () => Response.json({ message: "internal details" })],
+  [
+    "inline Markdown",
+    () =>
+      new Response("internal details", {
+        headers: { "Content-Type": markdownType },
+      }),
+  ],
+  [
+    "interrupted attachment",
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("internal details"));
+          },
+        }),
+        {
+          headers: {
+            "Content-Type": markdownType,
+            "Content-Disposition": attachment,
+          },
+        },
+      ),
+  ],
+] as const)("reports %s without sending an attachment", async (_, respond) => {
+  fetchMock.mockImplementation(respond);
+  const response = await GET(request());
+  expect(response.status).toBe(503);
+  expect(response.headers.has("content-disposition")).toBe(false);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.text()).toBe(
+    "Packet download is unavailable. Try again.",
+  );
+});
+
+it.each([
   ["development", undefined],
   ["test", "false"],
   ["production", "true"],
