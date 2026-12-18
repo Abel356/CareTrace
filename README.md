@@ -179,8 +179,14 @@ and workspace link require the flag in development or test. The web app uses
 
 After [recording approval](#approve-the-exact-synthetic-packet), submit the same
 IDs again. A matching receipt shows the approved digest, reviewer ID, UTC
-decision time, and audit event ID and sequence. The provisional content remains
-visible when no matching approval is available or the receipt lookup fails.
+decision time, and audit event ID and sequence. Select **Download approved
+Markdown** to save `approved-packet.md`. The web app asks the API to verify the
+approval again at download time and serves the same bytes as `export-packet`.
+If the evidence has changed, the download reports that no verified approval
+matches. If the API is unavailable, try again after restarting it.
+
+The provisional content remains visible when no matching approval is available
+or the receipt lookup fails.
 
 If the preview reports insufficient evidence, check the two IDs and the API's
 configured demo file. An unreachable API or unreadable configured database
