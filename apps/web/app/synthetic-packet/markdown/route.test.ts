@@ -74,6 +74,29 @@ it.each([
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it("honors a fresh upstream refusal even after the same URL served a download", async () => {
+  fetchMock
+    .mockResolvedValueOnce(
+      new Response("# Previously approved packet", {
+        headers: {
+          "Content-Type": markdownType,
+          "Content-Disposition": attachment,
+        },
+      }),
+    )
+    .mockResolvedValueOnce(new Response("internal details", { status: 404 }));
+
+  expect((await GET(request())).status).toBe(200);
+  const refused = await GET(request());
+  expect(refused.status).toBe(404);
+  expect(refused.headers.has("content-disposition")).toBe(false);
+  expect(refused.headers.get("cache-control")).toBe("no-store");
+  expect(await refused.text()).toBe(
+    "No verified approval matches this packet.",
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 it.each([
   ["development", undefined],
   ["test", "false"],
