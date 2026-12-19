@@ -1,5 +1,33 @@
 # Progress
 
+## December 19, 2026
+
+- Shipped `pnpm run smoke:packet-download`. It prepares a fresh synthetic SQLite
+  demo, verifies the provisional packet over FastAPI and Next.js, and confirms
+  that the download link is absent and that its URL returns 404 before approval.
+  After CLI approval of the exact digest, the command checks attachment headers
+  and byte-for-byte parity with `export-packet`. A saved checklist edit changes
+  the draft digest and the same URL returns 404 again.
+- SQLite checksums stayed stable across CLI and HTTP reads in each state. A live
+  Windows run and a second run with a forced failure after both services
+  responded confirmed that both listeners closed and the temporary directory was
+  removed. Next.js agent-file generation is disabled to keep dev startup from
+  writing an untracked rules file in the web workspace.
+- Local checks passed 284 Python tests and 103 web tests, Python and Next.js
+  builds, lint, strict typing, both historical snapshot checks, secret and key
+  scans, and OpenAPI drift. One live PostgreSQL case was skipped locally, and the
+  existing TestClient deprecation warning remains. Windows blocked the Git hook
+  launcher, so its configured checks ran directly.
+  [Implementation CI](https://github.com/Abel356/CareTrace/actions/runs/50496725972)
+
+### Checkpoints
+
+Ten commits cover disposable demo setup, checksum checks, CLI approval and
+export, the live FastAPI and Next.js paths, both refusal cases, attachment
+parity, the command entry point, and this handoff. The single smoke workflow
+supported ten buildable checkpoints. The December 20 task is to run the smoke
+command in hosted CI.
+
 ## December 18, 2026
 
 - Shipped **Download approved Markdown** in the opt-in synthetic packet preview.

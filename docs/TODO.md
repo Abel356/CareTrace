@@ -1,12 +1,11 @@
-# December 19, 2026
+# December 20, 2026
 
-## Add a repeatable smoke check for the approved Markdown download
+## Run the approved packet download smoke check in GitHub Actions
 
-Add one command that prepares a fresh synthetic SQLite demo and starts FastAPI
-and the opt-in Next.js preview on loopback. Check that the web route refuses the
-unapproved packet, then record CLI approval for its exact digest and compare the
-downloaded attachment byte for byte with `export-packet`.
+Run `pnpm run smoke:packet-download` as a named step in the existing web and
+API contract job after workspace setup. Use the job's pinned runtime and the
+command's disposable synthetic data and loopback services.
 
-Verify the same link refuses requests after changing the saved evidence in the
-disposable demo. Check that reads preserve the SQLite checksum and that the
-command cleans up the temporary demo and services on success or failure.
+Verify the step passes on the hosted Linux runner, retains diagnostics for a
+failed check, and leaves the subsequent production build usable. Confirm both
+existing CI jobs pass for the final commit.
