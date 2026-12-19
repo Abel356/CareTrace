@@ -10,7 +10,7 @@
     "lint": "pnpm run lint:python && pnpm --filter @caretrace/web lint",
     "lint:python": "uv run --locked ruff check . && uv run --locked ruff format --check .",
     "typecheck": "pnpm run typecheck:python && pnpm --filter @caretrace/web typecheck",
-    "typecheck:python": "uv run --locked --all-packages mypy apps/api/src apps/api/tests packages/contracts/src packages/contracts/tests infra/migrations",
+    "typecheck:python": "uv run --locked --all-packages mypy apps/api/src apps/api/tests packages/contracts/src packages/contracts/tests infra/migrations scripts",
     "test": "pnpm run test:python && pnpm --filter @caretrace/web test",
     "test:python": "uv run --locked --all-packages pytest",
     "build": "pnpm run build:python && pnpm --filter @caretrace/web build",
@@ -19,6 +19,7 @@
     "contracts:check": "pnpm run contracts:generate && git diff --exit-code -- packages/contracts/generated/api.ts",
     "db:migrate": "uv run --locked --all-packages alembic -c infra/alembic.ini upgrade head",
     "dev:api": "uv run --locked --package caretrace-api uvicorn caretrace_api.main:create_app --factory --reload --reload-dir apps/api/src --host 127.0.0.1 --no-access-log",
-    "dev:web": "pnpm --filter @caretrace/web dev"
+    "dev:web": "pnpm --filter @caretrace/web dev",
+    "smoke:packet-download": "uv run --locked --offline --all-packages python scripts/smoke_packet_download.py"
   }
 }

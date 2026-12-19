@@ -248,5 +248,5 @@ if __name__ == "__main__":
     with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
         run_smoke(Path(directory) / "demo.sqlite")
     print(
-        "Packet download smoke check passed. Services and the demo database were removed."
+        "Packet download smoke check passed. Stopped both services and removed the demo database."
     )

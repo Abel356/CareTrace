@@ -22,7 +22,7 @@ jobs:
           version: "0.13.9"
       - run: uv sync --locked --all-packages
       - run: uv run --locked ruff check . && uv run --locked ruff format --check .
-      - run: uv run --locked --all-packages mypy apps/api/src apps/api/tests packages/contracts/src packages/contracts/tests infra/migrations
+      - run: uv run --locked --all-packages mypy apps/api/src apps/api/tests packages/contracts/src packages/contracts/tests infra/migrations scripts
       - name: Test with a disposable pgvector server
         shell: bash
         run: |
