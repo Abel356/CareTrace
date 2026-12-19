@@ -4,10 +4,11 @@ import json
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -220,7 +221,32 @@ def run_smoke(database: Path) -> None:
                 if download.status_code != 200 or download.content != markdown:
                     raise RuntimeError("Next.js attachment differs from the CLI export")
 
+            with closing(sqlite3.connect(database)) as connection, connection:
+                update = connection.execute(
+                    "UPDATE checklist_items SET payload = json_set(payload, '$.description', ?)",
+                    (
+                        "Revised synthetic evidence request for the download smoke check.",
+                    ),
+                )
+                if update.rowcount != 1:
+                    raise RuntimeError(
+                        "Expected one saved checklist item in the disposable demo"
+                    )
+            with unchanged_database(database, "stale approval download"):
+                changed = client.get(f"{origin}/api/v1/synthetic/ipac/packet?{query}")
+                changed.raise_for_status()
+                if changed.json()["content_sha256"] == receipt.content_sha256:
+                    raise RuntimeError(
+                        "The edited checklist did not produce a new packet digest"
+                    )
+                require_refusal(
+                    client.get(download_url), "after the saved evidence changed"
+                )
+
 
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
         run_smoke(Path(directory) / "demo.sqlite")
+    print(
+        "Packet download smoke check passed. Services and the demo database were removed."
+    )
