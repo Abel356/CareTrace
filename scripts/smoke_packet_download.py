@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt
 
@@ -49,6 +50,22 @@ def run_smoke(database: Path) -> None:
         or draft["content_sha256"] != receipt.content_sha256
     ):
         raise RuntimeError("CLI draft does not match the provisional demo receipt")
+
+    run_cli(
+        "caretrace_api.synthetic_checklist",
+        *scope,
+        "approve-packet",
+        "--content-sha256",
+        receipt.content_sha256,
+        "--reviewer-id",
+        str(uuid4()),
+        "--reason",
+        "Reviewed the bundled synthetic packet for the download smoke check.",
+    )
+    with unchanged_database(database, "CLI Markdown export"):
+        markdown = run_cli("caretrace_api.synthetic_checklist", *scope, "export-packet")
+    if not markdown:
+        raise RuntimeError("CLI export returned an empty attachment")
 
 
 if __name__ == "__main__":
