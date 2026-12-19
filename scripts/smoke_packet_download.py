@@ -88,6 +88,36 @@ def first_response(
     )
 
 
+def require_refusal(response: httpx.Response, phase: str) -> None:
+    if (
+        response.status_code != 404
+        or response.text != "No verified approval matches this packet."
+        or "content-disposition" in response.headers
+    ):
+        raise RuntimeError(
+            f"Expected download refusal {phase}, got HTTP {response.status_code}"
+        )
+
+
+def approve_and_export(database: Path, scope: tuple[str, ...], digest: str) -> bytes:
+    run_cli(
+        "caretrace_api.synthetic_checklist",
+        *scope,
+        "approve-packet",
+        "--content-sha256",
+        digest,
+        "--reviewer-id",
+        str(uuid4()),
+        "--reason",
+        "Reviewed the bundled synthetic packet for the download smoke check.",
+    )
+    with unchanged_database(database, "CLI Markdown export"):
+        markdown = run_cli("caretrace_api.synthetic_checklist", *scope, "export-packet")
+    if not markdown:
+        raise RuntimeError("CLI export returned an empty attachment")
+    return markdown
+
+
 def run_smoke(database: Path) -> None:
     receipt = SyntheticDemoReceipt.model_validate_json(
         run_cli("caretrace_api.synthetic_demo", "--database", str(database))
@@ -109,22 +139,6 @@ def run_smoke(database: Path) -> None:
         or draft["content_sha256"] != receipt.content_sha256
     ):
         raise RuntimeError("CLI draft does not match the provisional demo receipt")
-
-    run_cli(
-        "caretrace_api.synthetic_checklist",
-        *scope,
-        "approve-packet",
-        "--content-sha256",
-        receipt.content_sha256,
-        "--reviewer-id",
-        str(uuid4()),
-        "--reason",
-        "Reviewed the bundled synthetic packet for the download smoke check.",
-    )
-    with unchanged_database(database, "CLI Markdown export"):
-        markdown = run_cli("caretrace_api.synthetic_checklist", *scope, "export-packet")
-    if not markdown:
-        raise RuntimeError("CLI export returned an empty attachment")
 
     api_command = [
         sys.executable,
@@ -171,18 +185,28 @@ def run_smoke(database: Path) -> None:
             "CARETRACE_API_ORIGIN": origin,
             "CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW": "true",
         }
-        with (
-            loopback_server(web_command, web_environment) as (web_origin, web),
-            unchanged_database(database, "Next.js packet preview"),
-        ):
-            page = first_response(client, f"{web_origin}/synthetic-packet?{query}", web)
-            page.raise_for_status()
+        with loopback_server(web_command, web_environment) as (web_origin, web):
+            page_url = f"{web_origin}/synthetic-packet?{query}"
             download_path = f"/synthetic-packet/markdown?{query}"
+            download_url = f"{web_origin}{download_path}"
             link = f'href="{escape(download_path, quote=True)}"'
-            if receipt.content_sha256 not in page.text or link not in page.text:
-                raise RuntimeError(
-                    "Next.js preview is missing the approved digest or download link"
-                )
+            with unchanged_database(database, "preapproval web reads"):
+                page = first_response(client, page_url, web)
+                page.raise_for_status()
+                if receipt.content_sha256 not in page.text or link in page.text:
+                    raise RuntimeError(
+                        "Expected a provisional preview without a download link"
+                    )
+                require_refusal(client.get(download_url), "before approval")
+
+            approve_and_export(database, scope, receipt.content_sha256)
+            with unchanged_database(database, "approved web preview"):
+                page = client.get(page_url)
+                page.raise_for_status()
+                if receipt.content_sha256 not in page.text or link not in page.text:
+                    raise RuntimeError(
+                        "Next.js preview is missing the approved digest or download link"
+                    )
 
 
 if __name__ == "__main__":
