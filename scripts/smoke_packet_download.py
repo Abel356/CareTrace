@@ -3,6 +3,9 @@
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -13,6 +16,16 @@ def run_cli(module: str, *arguments: str) -> bytes:
     return subprocess.check_output(
         [sys.executable, "-m", module, *arguments], timeout=30
     )
+
+
+@contextmanager
+def unchanged_database(database: Path, phase: str) -> Iterator[None]:
+    before = sha256(database.read_bytes()).digest()
+    try:
+        yield
+    finally:
+        if sha256(database.read_bytes()).digest() != before:
+            raise RuntimeError(f"SQLite changed during {phase}")
 
 
 def run_smoke(database: Path) -> None:
@@ -27,9 +40,10 @@ def run_smoke(database: Path) -> None:
         "--assessment-id",
         str(receipt.original_assessment_id),
     )
-    draft = json.loads(
-        run_cli("caretrace_api.synthetic_checklist", *scope, "draft-packet")
-    )
+    with unchanged_database(database, "CLI draft readback"):
+        draft = json.loads(
+            run_cli("caretrace_api.synthetic_checklist", *scope, "draft-packet")
+        )
     if (
         draft["status"] != "provisional"
         or draft["content_sha256"] != receipt.content_sha256
