@@ -1,6 +1,9 @@
 """Exercise the synthetic packet download from the repository root."""
 
 import json
+import os
+import signal
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -8,8 +11,10 @@ from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from uuid import uuid4
 
+import httpx
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt
 
 
@@ -27,6 +32,59 @@ def unchanged_database(database: Path, phase: str) -> Iterator[None]:
     finally:
         if sha256(database.read_bytes()).digest() != before:
             raise RuntimeError(f"SQLite changed during {phase}")
+
+
+@contextmanager
+def loopback_server(
+    command: list[str], environment: dict[str, str]
+) -> Iterator[tuple[str, subprocess.Popen[bytes]]]:
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    process = subprocess.Popen(
+        [*command, "--port", str(port)],
+        env={**os.environ, **environment},
+        stdin=subprocess.DEVNULL,
+        start_new_session=os.name != "nt",
+    )
+    try:
+        yield f"http://127.0.0.1:{port}", process
+    finally:
+        if sys.platform == "win32":
+            if process.poll() is None:
+                subprocess.run(
+                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    timeout=10,
+                    check=True,
+                )
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            if sys.platform == "win32":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=10)
+
+
+def first_response(
+    client: httpx.Client, url: str, process: subprocess.Popen[bytes]
+) -> httpx.Response:
+    deadline = monotonic() + 45
+    while process.poll() is None and monotonic() < deadline:
+        try:
+            return client.get(url, timeout=45)
+        except httpx.ConnectError:
+            sleep(0.1)
+    raise RuntimeError(
+        f"Service did not start for {url} (exit status {process.poll()})"
+    )
 
 
 def run_smoke(database: Path) -> None:
@@ -66,6 +124,37 @@ def run_smoke(database: Path) -> None:
         markdown = run_cli("caretrace_api.synthetic_checklist", *scope, "export-packet")
     if not markdown:
         raise RuntimeError("CLI export returned an empty attachment")
+
+    api_command = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "caretrace_api.main:create_app",
+        "--factory",
+        "--host",
+        "127.0.0.1",
+        "--no-access-log",
+    ]
+    api_environment = {
+        "CARETRACE_ENVIRONMENT": "development",
+        "CARETRACE_ALLOWED_HOSTS": '["127.0.0.1"]',
+        "CARETRACE_DATABASE_URL": "sqlite+pysqlite://",
+        "CARETRACE_SYNTHETIC_PACKET_DATABASE": str(database),
+    }
+    query = (
+        f"tenant_id={receipt.tenant_id}&assessment_id={receipt.original_assessment_id}"
+    )
+    with (
+        httpx.Client(trust_env=False) as client,
+        loopback_server(api_command, api_environment) as (origin, api),
+        unchanged_database(database, "FastAPI packet preview"),
+    ):
+        response = first_response(
+            client, f"{origin}/api/v1/synthetic/ipac/packet?{query}", api
+        )
+        response.raise_for_status()
+        if response.json()["content_sha256"] != receipt.content_sha256:
+            raise RuntimeError("FastAPI preview does not match the demo receipt")
 
 
 if __name__ == "__main__":
