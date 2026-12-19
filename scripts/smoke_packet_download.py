@@ -9,6 +9,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from hashlib import sha256
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
@@ -147,14 +148,41 @@ def run_smoke(database: Path) -> None:
     with (
         httpx.Client(trust_env=False) as client,
         loopback_server(api_command, api_environment) as (origin, api),
-        unchanged_database(database, "FastAPI packet preview"),
     ):
-        response = first_response(
-            client, f"{origin}/api/v1/synthetic/ipac/packet?{query}", api
-        )
-        response.raise_for_status()
-        if response.json()["content_sha256"] != receipt.content_sha256:
-            raise RuntimeError("FastAPI preview does not match the demo receipt")
+        with unchanged_database(database, "FastAPI packet preview"):
+            response = first_response(
+                client, f"{origin}/api/v1/synthetic/ipac/packet?{query}", api
+            )
+            response.raise_for_status()
+            if response.json()["content_sha256"] != receipt.content_sha256:
+                raise RuntimeError("FastAPI preview does not match the demo receipt")
+
+        web_command = [
+            "node",
+            "apps/web/node_modules/next/dist/bin/next",
+            "dev",
+            "apps/web",
+            "--hostname",
+            "127.0.0.1",
+        ]
+        web_environment = {
+            "NODE_ENV": "development",
+            "NEXT_TELEMETRY_DISABLED": "1",
+            "CARETRACE_API_ORIGIN": origin,
+            "CARETRACE_ENABLE_SYNTHETIC_PACKET_PREVIEW": "true",
+        }
+        with (
+            loopback_server(web_command, web_environment) as (web_origin, web),
+            unchanged_database(database, "Next.js packet preview"),
+        ):
+            page = first_response(client, f"{web_origin}/synthetic-packet?{query}", web)
+            page.raise_for_status()
+            download_path = f"/synthetic-packet/markdown?{query}"
+            link = f'href="{escape(download_path, quote=True)}"'
+            if receipt.content_sha256 not in page.text or link not in page.text:
+                raise RuntimeError(
+                    "Next.js preview is missing the approved digest or download link"
+                )
 
 
 if __name__ == "__main__":
