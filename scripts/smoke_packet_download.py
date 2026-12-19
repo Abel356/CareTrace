@@ -199,14 +199,26 @@ def run_smoke(database: Path) -> None:
                     )
                 require_refusal(client.get(download_url), "before approval")
 
-            approve_and_export(database, scope, receipt.content_sha256)
-            with unchanged_database(database, "approved web preview"):
+            markdown = approve_and_export(database, scope, receipt.content_sha256)
+            with unchanged_database(database, "approved web reads"):
                 page = client.get(page_url)
                 page.raise_for_status()
                 if receipt.content_sha256 not in page.text or link not in page.text:
                     raise RuntimeError(
                         "Next.js preview is missing the approved digest or download link"
                     )
+                download = client.get(download_url)
+                download.raise_for_status()
+                attachment_headers = {
+                    "content-type": "text/markdown; charset=utf-8",
+                    "content-disposition": 'attachment; filename="approved-packet.md"',
+                    "cache-control": "no-store",
+                }
+                for name, value in attachment_headers.items():
+                    if download.headers.get(name) != value:
+                        raise RuntimeError(f"Unexpected download {name} header")
+                if download.status_code != 200 or download.content != markdown:
+                    raise RuntimeError("Next.js attachment differs from the CLI export")
 
 
 if __name__ == "__main__":
