@@ -67,6 +67,8 @@ jobs:
       - run: pnpm --filter @caretrace/web lint
       - run: pnpm --filter @caretrace/web typecheck
       - run: pnpm --filter @caretrace/web test
+      - name: Smoke test the synthetic approved packet download
+        run: pnpm run smoke:packet-download
       - run: pnpm --filter @caretrace/web build
 
   dependency-review:
