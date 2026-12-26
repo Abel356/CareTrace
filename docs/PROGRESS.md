@@ -1,5 +1,28 @@
 # Progress
 
+## December 26, 2026
+
+- Added the December 20 packet download smoke check to the web and API
+  contract job after the web tests and before the production build. The
+  named step runs directly so failures stop the job and retain the traceback
+  in the Actions log. A local simulated HTTP 200 before approval raised an
+  error with the phase and status.
+- [Hosted verification](https://github.com/Abel356/CareTrace/actions/runs/51999556124)
+  passed both jobs on Ubuntu. The download returned 404, 200, then 404 after
+  the evidence edit. The smoke command confirmed cleanup and the subsequent
+  production build passed. All 285 Python tests including PostgreSQL with
+  pgvector and all 103 web tests passed.
+- Local verification passed the smoke check, 284 Python tests, 103 web
+  tests, both builds, lint, strict typing, contract drift, both snapshot
+  checks, and private key and secret scans. The live PostgreSQL case was
+  skipped locally and the existing TestClient deprecation warning remains.
+  The restricted shell blocked loopback access and Windows process cleanup.
+  The smoke retry with local process access passed. The Git hook shell was
+  blocked, so the configured checks ran directly.
+- Two commits cover the workflow and this handoff. The existing command
+  needed one buildable integration step, which kept the count below 25.
+  The December 27 task tests refusal after removal of the approval audit event.
+
 ## December 19, 2026
 
 - Shipped `pnpm run smoke:packet-download`. It prepares a fresh synthetic SQLite

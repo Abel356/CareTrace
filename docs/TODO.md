@@ -1,11 +1,13 @@
-# December 20, 2026
+# December 27, 2026
 
-## Run the approved packet download smoke check in GitHub Actions
+## Verify download refusal after an approval audit event is removed
 
-Run `pnpm run smoke:packet-download` as a named step in the existing web and
-API contract job after workspace setup. Use the job's pinned runtime and the
-command's disposable synthetic data and loopback services.
+Extend `pnpm run smoke:packet-download` with a separate disposable synthetic
+case. Approve a fresh packet, confirm its download works, then remove only
+the matching `export_approved` audit event. Keep the packet digest unchanged
+so the check isolates the missing audit record from stale evidence.
 
-Verify the step passes on the hosted Linux runner, retains diagnostics for a
-failed check, and leaves the subsequent production build usable. Confirm both
-existing CI jobs pass for the final commit.
+Verify the preview hides the link and the original download URL returns 404
+without attachment headers. Check that reads preserve the edited SQLite file
+and that both services and the demo directory are cleaned up. Run the command
+locally and confirm the hosted smoke step and production build pass.
