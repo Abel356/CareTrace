@@ -17,6 +17,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 import httpx
+from caretrace_api.synthetic_checklist import SyntheticPacketApprovalReceipt
 from caretrace_api.synthetic_demo import SyntheticDemoReceipt
 
 
@@ -101,21 +102,24 @@ def require_refusal(response: httpx.Response, phase: str) -> None:
 
 
 def approve_and_export(database: Path, scope: tuple[str, ...], digest: str) -> bytes:
-    run_cli(
-        "caretrace_api.synthetic_checklist",
-        *scope,
-        "approve-packet",
-        "--content-sha256",
-        digest,
-        "--reviewer-id",
-        str(uuid4()),
-        "--reason",
-        "Reviewed the bundled synthetic packet for the download smoke check.",
+    approval = SyntheticPacketApprovalReceipt.model_validate_json(
+        run_cli(
+            "caretrace_api.synthetic_checklist",
+            *scope,
+            "approve-packet",
+            "--content-sha256",
+            digest,
+            "--reviewer-id",
+            str(uuid4()),
+            "--reason",
+            "Reviewed the bundled synthetic packet for the download smoke check.",
+        )
     )
     with unchanged_database(database, "CLI Markdown export"):
         markdown = run_cli("caretrace_api.synthetic_checklist", *scope, "export-packet")
-    if not markdown:
-        raise RuntimeError("CLI export returned an empty attachment")
+    audit_reference = f"Approval audit event: {approval.audit_event.id} (sequence {approval.audit_event.sequence})"
+    if audit_reference.encode() not in markdown:
+        raise RuntimeError("CLI export is missing the recorded approval audit event")
     return markdown
 
 
