@@ -261,6 +261,18 @@ def run_smoke(database: Path, *, remove_audit: bool) -> None:
                         raise RuntimeError(
                             "Removing the approval audit event changed the packet digest"
                         )
+                    page = client.get(page_url)
+                    page.raise_for_status()
+                    if (
+                        receipt.content_sha256 not in page.text
+                        or "No verified approval matches this packet." not in page.text
+                        or link in page.text
+                        or "Download approved Markdown" in page.text
+                    ):
+                        raise RuntimeError(
+                            "Expected the provisional preview without a download link "
+                            "after removing the approval audit event"
+                        )
                     require_refusal(
                         client.get(download_url),
                         "after the approval audit event was removed",
