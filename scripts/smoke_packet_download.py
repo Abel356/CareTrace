@@ -101,7 +101,9 @@ def require_refusal(response: httpx.Response, phase: str) -> None:
         )
 
 
-def approve_and_export(database: Path, scope: tuple[str, ...], digest: str) -> bytes:
+def approve_and_export(
+    database: Path, scope: tuple[str, ...], digest: str
+) -> tuple[SyntheticPacketApprovalReceipt, bytes]:
     approval = SyntheticPacketApprovalReceipt.model_validate_json(
         run_cli(
             "caretrace_api.synthetic_checklist",
@@ -120,10 +122,34 @@ def approve_and_export(database: Path, scope: tuple[str, ...], digest: str) -> b
     audit_reference = f"Approval audit event: {approval.audit_event.id} (sequence {approval.audit_event.sequence})"
     if audit_reference.encode() not in markdown:
         raise RuntimeError("CLI export is missing the recorded approval audit event")
-    return markdown
+    return approval, markdown
 
 
-def run_smoke(database: Path) -> None:
+def remove_approval_event(
+    database: Path, approval: SyntheticPacketApprovalReceipt
+) -> None:
+    event = approval.audit_event
+    with closing(sqlite3.connect(database, autocommit=False)) as connection, connection:
+        guard = connection.execute(
+            "SELECT sql FROM sqlite_schema WHERE name = 'audit_events_no_delete' AND type = 'trigger'"
+        ).fetchone()
+        if guard is None:
+            raise RuntimeError(
+                "The disposable demo is missing its audit deletion guard"
+            )
+        connection.execute("DROP TRIGGER audit_events_no_delete")
+        deleted = connection.execute(
+            "DELETE FROM audit_events WHERE tenant_id = ? AND id = ? AND action = 'export_approved'",
+            (event.tenant_id.hex, event.id.hex),
+        )
+        if deleted.rowcount != 1:
+            raise RuntimeError(
+                "Expected to remove exactly the recorded approval audit event"
+            )
+        connection.execute(guard[0])
+
+
+def run_smoke(database: Path, *, remove_audit: bool) -> None:
     receipt = SyntheticDemoReceipt.model_validate_json(
         run_cli("caretrace_api.synthetic_demo", "--database", str(database))
     )
@@ -168,10 +194,9 @@ def run_smoke(database: Path) -> None:
         httpx.Client(trust_env=False) as client,
         loopback_server(api_command, api_environment) as (origin, api),
     ):
+        packet_url = f"{origin}/api/v1/synthetic/ipac/packet?{query}"
         with unchanged_database(database, "FastAPI packet preview"):
-            response = first_response(
-                client, f"{origin}/api/v1/synthetic/ipac/packet?{query}", api
-            )
+            response = first_response(client, packet_url, api)
             response.raise_for_status()
             if response.json()["content_sha256"] != receipt.content_sha256:
                 raise RuntimeError("FastAPI preview does not match the demo receipt")
@@ -204,7 +229,9 @@ def run_smoke(database: Path) -> None:
                     )
                 require_refusal(client.get(download_url), "before approval")
 
-            markdown = approve_and_export(database, scope, receipt.content_sha256)
+            approval, markdown = approve_and_export(
+                database, scope, receipt.content_sha256
+            )
             with unchanged_database(database, "approved web reads"):
                 page = client.get(page_url)
                 page.raise_for_status()
@@ -225,6 +252,21 @@ def run_smoke(database: Path) -> None:
                 if download.status_code != 200 or download.content != markdown:
                     raise RuntimeError("Next.js attachment differs from the CLI export")
 
+            if remove_audit:
+                remove_approval_event(database, approval)
+                with unchanged_database(database, "missing approval audit event"):
+                    current = client.get(packet_url)
+                    current.raise_for_status()
+                    if current.json()["content_sha256"] != receipt.content_sha256:
+                        raise RuntimeError(
+                            "Removing the approval audit event changed the packet digest"
+                        )
+                    require_refusal(
+                        client.get(download_url),
+                        "after the approval audit event was removed",
+                    )
+                return
+
             with closing(sqlite3.connect(database)) as connection, connection:
                 update = connection.execute(
                     "UPDATE checklist_items SET payload = json_set(payload, '$.description', ?)",
@@ -237,7 +279,7 @@ def run_smoke(database: Path) -> None:
                         "Expected one saved checklist item in the disposable demo"
                     )
             with unchanged_database(database, "stale approval download"):
-                changed = client.get(f"{origin}/api/v1/synthetic/ipac/packet?{query}")
+                changed = client.get(packet_url)
                 changed.raise_for_status()
                 if changed.json()["content_sha256"] == receipt.content_sha256:
                     raise RuntimeError(
@@ -249,8 +291,13 @@ def run_smoke(database: Path) -> None:
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
-        run_smoke(Path(directory) / "demo.sqlite")
-    print(
-        "Packet download smoke check passed. Stopped both services and removed the demo database."
-    )
+    for case in ("stale-evidence", "missing-approval-audit"):
+        with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
+            run_smoke(
+                Path(directory) / "demo.sqlite",
+                remove_audit=case == "missing-approval-audit",
+            )
+        print(
+            f"{case} smoke check passed. Stopped both services and removed the demo database.",
+            flush=True,
+        )
