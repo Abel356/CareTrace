@@ -1,13 +1,14 @@
-# December 27, 2026
+# December 28, 2026
 
-## Verify download refusal after an approval audit event is removed
+## Verify download refusal when the audit reviewer conflicts with the approval
 
-Extend `pnpm run smoke:packet-download` with a separate disposable synthetic
-case. Approve a fresh packet, confirm its download works, then remove only
-the matching `export_approved` audit event. Keep the packet digest unchanged
-so the check isolates the missing audit record from stale evidence.
+Add an isolated case to `pnpm run smoke:packet-download`. Approve a fresh
+synthetic packet and verify the download against the CLI export. In the
+disposable SQLite demo, change only the matching approval event's actor ID
+to a different synthetic reviewer. Preserve the event ID, saved approval,
+packet digest and SQLite audit guards.
 
-Verify the preview hides the link and the original download URL returns 404
-without attachment headers. Check that reads preserve the edited SQLite file
-and that both services and the demo directory are cleaned up. Run the command
-locally and confirm the hosted smoke step and production build pass.
+Verify that the preview retains the digest and hides the link, and that the
+original URL returns 404 without an attachment. Check the edited database
+checksum across reads and verify cleanup. Run the smoke command locally and
+confirm the hosted smoke step and production build pass.

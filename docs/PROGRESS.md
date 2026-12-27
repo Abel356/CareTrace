@@ -1,5 +1,31 @@
 # Progress
 
+## December 27, 2026
+
+- Extended `pnpm run smoke:packet-download` with a second disposable SQLite
+  demo. The CLI export names the approval event and the web download matches
+  the CLI bytes. The smoke check removes exactly the receipt's `export_approved`
+  event by tenant and event ID, restoring the SQLite deletion guard in the
+  same transaction. Wrong tenant and event IDs both caused byte-identical
+  rollback in separate local checks.
+- The packet digest stayed the same. The preview retained the digest, showed
+  the missing-approval message and hid the link. The original URL returned
+  404 without a Content-Disposition header. Reads preserved the edited
+  database checksum. Both cases passed locally. All four loopback listeners
+  closed and both temporary directories were removed.
+- [Hosted CI](https://github.com/Abel356/CareTrace/actions/runs/52140115552)
+  passed both jobs, including 285 Python tests with PostgreSQL and pgvector,
+  103 web tests, both smoke cases and the subsequent production build.
+  Local checks passed 284 Python tests, 103 web tests, both builds, lint,
+  strict typing, OpenAPI drift, both snapshot checks and key and secret scans.
+  The live PostgreSQL test was skipped locally. The existing TestClient
+  deprecation warning remains. The restricted shell blocked the Git hook
+  launcher. The hooks passed on retry with local process access.
+- Four commits cover receipt verification, the missing-event download case,
+  the preview check and this documented handoff. This single regression
+  supported four buildable checkpoints. No blocker remains. The December 28
+  task checks refusal when the audit reviewer conflicts with the approval.
+
 ## December 26, 2026
 
 - Added the December 20 packet download smoke check to the web and API

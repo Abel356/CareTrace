@@ -194,12 +194,14 @@ CareTrace Next.js development server stopped.
 pnpm run smoke:packet-download
 ```
 
-The command creates a temporary synthetic SQLite demo and runs FastAPI and
-Next.js on available loopback ports. It checks refusal before approval,
-byte-for-byte parity with the CLI export after approval, and refusal at the
-same URL after a saved checklist edit changes the packet digest. It checks
-that read-only requests preserve the SQLite checksum. Both services and the
-temporary demo are cleaned up on success or failure.
+Each case creates a fresh synthetic SQLite demo and runs FastAPI and Next.js
+on loopback ports. Both cases check refusal before approval and byte-for-byte
+parity with the CLI export after approval. A saved checklist edit changes the
+digest in the first case. The second removes the matching approval audit event
+and checks that the digest stays the same and the preview hides the link.
+The original download URL must return 404 without an attachment in both cases.
+Read-only requests must preserve the SQLite checksum. Each case cleans up
+both services and its temporary demo on success or failure.
 
 The provisional content remains visible when no matching approval is available
 or the receipt lookup fails.
