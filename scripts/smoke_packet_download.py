@@ -157,7 +157,47 @@ def remove_approval_event(
             )
 
 
-def run_smoke(database: Path, *, remove_audit: bool) -> None:
+def change_audit_reviewer(
+    database: Path, approval: SyntheticPacketApprovalReceipt
+) -> None:
+    event = approval.audit_event
+    with edit_audit(database, "update") as connection:
+        updated = connection.execute(
+            """UPDATE audit_events SET actor_id = ?
+               WHERE tenant_id = ? AND id = ? AND action = 'export_approved'
+                 AND subject_id = ? AND actor_id = ?""",
+            (
+                uuid4().hex,
+                event.tenant_id.hex,
+                event.id.hex,
+                approval.packet.content.id.hex,
+                approval.packet.approval.review.reviewer_id.hex,
+            ),
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("Expected exactly one matching approval reviewer")
+        saved = connection.execute(
+            """SELECT payload FROM export_approvals
+               WHERE tenant_id = ? AND packet_id = ? AND approval_id = ? AND packet_sha256 = ?""",
+            (
+                event.tenant_id.hex,
+                approval.packet.content.id.hex,
+                approval.packet.approval.id.hex,
+                approval.packet.approval.packet_sha256,
+            ),
+        ).fetchone()
+        if saved is None or json.loads(saved[0]) != approval.packet.model_dump(
+            mode="json"
+        ):
+            raise RuntimeError("The reviewer conflict must preserve the saved approval")
+
+
+def run_smoke(
+    database: Path,
+    case: Literal[
+        "stale-evidence", "missing-approval-audit", "conflicting-audit-reviewer"
+    ],
+) -> None:
     receipt = SyntheticDemoReceipt.model_validate_json(
         run_cli("caretrace_api.synthetic_demo", "--database", str(database))
     )
@@ -260,15 +300,16 @@ def run_smoke(database: Path, *, remove_audit: bool) -> None:
                 if download.status_code != 200 or download.content != markdown:
                     raise RuntimeError("Next.js attachment differs from the CLI export")
 
-            if remove_audit:
-                remove_approval_event(database, approval)
-                with unchanged_database(database, "missing approval audit event"):
+            if case != "stale-evidence":
+                if case == "missing-approval-audit":
+                    remove_approval_event(database, approval)
+                else:
+                    change_audit_reviewer(database, approval)
+                with unchanged_database(database, case):
                     current = client.get(packet_url)
                     current.raise_for_status()
                     if current.json()["content_sha256"] != receipt.content_sha256:
-                        raise RuntimeError(
-                            "Removing the approval audit event changed the packet digest"
-                        )
+                        raise RuntimeError(f"The packet digest changed during {case}")
                     page = client.get(page_url)
                     page.raise_for_status()
                     if (
@@ -279,12 +320,9 @@ def run_smoke(database: Path, *, remove_audit: bool) -> None:
                     ):
                         raise RuntimeError(
                             "Expected the provisional preview without a download link "
-                            "after removing the approval audit event"
+                            f"for {case}"
                         )
-                    require_refusal(
-                        client.get(download_url),
-                        "after the approval audit event was removed",
-                    )
+                    require_refusal(client.get(download_url), f"for {case}")
                 return
 
             with closing(sqlite3.connect(database)) as connection, connection:
@@ -311,48 +349,14 @@ def run_smoke(database: Path, *, remove_audit: bool) -> None:
 
 
 if __name__ == "__main__":
-    for case in ("stale-evidence", "missing-approval-audit"):
+    for case in (
+        "stale-evidence",
+        "missing-approval-audit",
+        "conflicting-audit-reviewer",
+    ):
         with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
-            run_smoke(
-                Path(directory) / "demo.sqlite",
-                remove_audit=case == "missing-approval-audit",
-            )
+            run_smoke(Path(directory) / "demo.sqlite", case)
         print(
             f"{case} smoke check passed. Stopped both services and removed the demo database.",
             flush=True,
         )
-
-
-def change_audit_reviewer(
-    database: Path, approval: SyntheticPacketApprovalReceipt
-) -> None:
-    event = approval.audit_event
-    with edit_audit(database, "update") as connection:
-        updated = connection.execute(
-            """UPDATE audit_events SET actor_id = ?
-               WHERE tenant_id = ? AND id = ? AND action = 'export_approved'
-                 AND subject_id = ? AND actor_id = ?""",
-            (
-                uuid4().hex,
-                event.tenant_id.hex,
-                event.id.hex,
-                approval.packet.content.id.hex,
-                approval.packet.approval.review.reviewer_id.hex,
-            ),
-        )
-        if updated.rowcount != 1:
-            raise RuntimeError("Expected exactly one matching approval reviewer")
-        saved = connection.execute(
-            """SELECT payload FROM export_approvals
-               WHERE tenant_id = ? AND packet_id = ? AND approval_id = ? AND packet_sha256 = ?""",
-            (
-                event.tenant_id.hex,
-                approval.packet.content.id.hex,
-                approval.packet.approval.id.hex,
-                approval.packet.approval.packet_sha256,
-            ),
-        ).fetchone()
-        if saved is None or json.loads(saved[0]) != approval.packet.model_dump(
-            mode="json"
-        ):
-            raise RuntimeError("The reviewer conflict must preserve the saved approval")
