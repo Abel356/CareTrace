@@ -321,3 +321,24 @@ if __name__ == "__main__":
             f"{case} smoke check passed. Stopped both services and removed the demo database.",
             flush=True,
         )
+
+
+def change_audit_reviewer(
+    database: Path, approval: SyntheticPacketApprovalReceipt
+) -> None:
+    event = approval.audit_event
+    with edit_audit(database, "update") as connection:
+        updated = connection.execute(
+            """UPDATE audit_events SET actor_id = ?
+               WHERE tenant_id = ? AND id = ? AND action = 'export_approved'
+                 AND subject_id = ? AND actor_id = ?""",
+            (
+                uuid4().hex,
+                event.tenant_id.hex,
+                event.id.hex,
+                approval.packet.content.id.hex,
+                approval.packet.approval.review.reviewer_id.hex,
+            ),
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("Expected exactly one matching approval reviewer")
