@@ -14,6 +14,7 @@ from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
+from typing import Literal
 from uuid import uuid4
 
 import httpx
@@ -125,19 +126,27 @@ def approve_and_export(
     return approval, markdown
 
 
+@contextmanager
+def edit_audit(
+    database: Path, operation: Literal["delete", "update"]
+) -> Iterator[sqlite3.Connection]:
+    name = f"audit_events_no_{operation}"
+    with closing(sqlite3.connect(database, autocommit=False)) as connection, connection:
+        guard = connection.execute(
+            "SELECT sql FROM sqlite_schema WHERE name = ? AND type = 'trigger'", (name,)
+        ).fetchone()
+        if guard is None:
+            raise RuntimeError(f"The disposable demo is missing {name}")
+        connection.execute(f"DROP TRIGGER {name}")
+        yield connection
+        connection.execute(guard[0])
+
+
 def remove_approval_event(
     database: Path, approval: SyntheticPacketApprovalReceipt
 ) -> None:
     event = approval.audit_event
-    with closing(sqlite3.connect(database, autocommit=False)) as connection, connection:
-        guard = connection.execute(
-            "SELECT sql FROM sqlite_schema WHERE name = 'audit_events_no_delete' AND type = 'trigger'"
-        ).fetchone()
-        if guard is None:
-            raise RuntimeError(
-                "The disposable demo is missing its audit deletion guard"
-            )
-        connection.execute("DROP TRIGGER audit_events_no_delete")
+    with edit_audit(database, "delete") as connection:
         deleted = connection.execute(
             "DELETE FROM audit_events WHERE tenant_id = ? AND id = ? AND action = 'export_approved'",
             (event.tenant_id.hex, event.id.hex),
@@ -146,7 +155,6 @@ def remove_approval_event(
             raise RuntimeError(
                 "Expected to remove exactly the recorded approval audit event"
             )
-        connection.execute(guard[0])
 
 
 def run_smoke(database: Path, *, remove_audit: bool) -> None:
