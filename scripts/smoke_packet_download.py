@@ -342,3 +342,17 @@ def change_audit_reviewer(
         )
         if updated.rowcount != 1:
             raise RuntimeError("Expected exactly one matching approval reviewer")
+        saved = connection.execute(
+            """SELECT payload FROM export_approvals
+               WHERE tenant_id = ? AND packet_id = ? AND approval_id = ? AND packet_sha256 = ?""",
+            (
+                event.tenant_id.hex,
+                approval.packet.content.id.hex,
+                approval.packet.approval.id.hex,
+                approval.packet.approval.packet_sha256,
+            ),
+        ).fetchone()
+        if saved is None or json.loads(saved[0]) != approval.packet.model_dump(
+            mode="json"
+        ):
+            raise RuntimeError("The reviewer conflict must preserve the saved approval")
