@@ -195,11 +195,14 @@ pnpm run smoke:packet-download
 ```
 
 Each case creates a fresh synthetic SQLite demo and runs FastAPI and Next.js
-on loopback ports. Both cases check refusal before approval and byte-for-byte
+on loopback ports. All three cases check refusal before approval and byte-for-byte
 parity with the CLI export after approval. A saved checklist edit changes the
-digest in the first case. The second removes the matching approval audit event
-and checks that the digest stays the same and the preview hides the link.
-The original download URL must return 404 without an attachment in both cases.
+digest in the first case. The second removes the matching approval audit event.
+The third changes only that event's actor to a different synthetic reviewer
+and verifies the saved approval. Both audit cases restore the SQLite guard
+in the same transaction, check that the digest stays the same and verify that
+the preview hides the link.
+The original download URL must return 404 without an attachment in every case.
 Read-only requests must preserve the SQLite checksum. Each case cleans up
 both services and its temporary demo on success or failure.
 

@@ -1,5 +1,30 @@
 # Progress
 
+## December 28, 2026
+
+- Added a third disposable demo to `pnpm run smoke:packet-download`. The
+  approved attachment matched the CLI export byte for byte. The fixture
+  changed only the actor on the recorded approval event and verified the
+  complete saved approval. The preview kept the digest and hid the link.
+  The original URL returned 404 without an attachment. Reads preserved
+  the edited SQLite checksum.
+- Local comparisons confirmed that the event ID, other fields and trigger
+  definitions stayed intact. Both audit guards rejected writes. Wrong
+  tenant and event IDs caused byte-identical rollback. The first run exposed
+  a helper defined below the entry point. Moving it above the caller fixed
+  the error. All three cases passed and all six listeners and temporary
+  demos were cleaned up.
+- Local checks passed 284 Python tests, 103 web tests, both builds, lint,
+  strict typing, OpenAPI drift, both snapshot checks and key and secret scans.
+  The live PostgreSQL test was skipped locally. The upstream TestClient
+  warning persists. [Hosted CI](https://github.com/Abel356/CareTrace/actions/runs/52361646789)
+  passed both jobs with 285 Python tests including PostgreSQL and pgvector,
+  103 web tests, all three smoke cases and the production build.
+- Five buildable checkpoints covered the shared guard, scoped actor change,
+  saved approval check, end-to-end refusal and documentation. This single
+  regression reused the existing download checks and supported five commits.
+  No blocker remains. The December 29 task checks a conflicting audit timestamp.
+
 ## December 27, 2026
 
 - Extended `pnpm run smoke:packet-download` with a second disposable SQLite
