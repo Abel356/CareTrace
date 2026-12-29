@@ -157,11 +157,34 @@ def remove_approval_event(
             )
 
 
+@contextmanager
+def edit_approval_event(
+    database: Path, approval: SyntheticPacketApprovalReceipt
+) -> Iterator[sqlite3.Connection]:
+    event = approval.audit_event
+    with edit_audit(database, "update") as connection:
+        yield connection
+        saved = connection.execute(
+            """SELECT payload FROM export_approvals
+               WHERE tenant_id = ? AND packet_id = ? AND approval_id = ? AND packet_sha256 = ?""",
+            (
+                event.tenant_id.hex,
+                approval.packet.content.id.hex,
+                approval.packet.approval.id.hex,
+                approval.packet.approval.packet_sha256,
+            ),
+        ).fetchone()
+        if saved is None or json.loads(saved[0]) != approval.packet.model_dump(
+            mode="json"
+        ):
+            raise RuntimeError("The audit edit must preserve the saved approval")
+
+
 def change_audit_reviewer(
     database: Path, approval: SyntheticPacketApprovalReceipt
 ) -> None:
     event = approval.audit_event
-    with edit_audit(database, "update") as connection:
+    with edit_approval_event(database, approval) as connection:
         updated = connection.execute(
             """UPDATE audit_events SET actor_id = ?
                WHERE tenant_id = ? AND id = ? AND action = 'export_approved'
@@ -176,20 +199,6 @@ def change_audit_reviewer(
         )
         if updated.rowcount != 1:
             raise RuntimeError("Expected exactly one matching approval reviewer")
-        saved = connection.execute(
-            """SELECT payload FROM export_approvals
-               WHERE tenant_id = ? AND packet_id = ? AND approval_id = ? AND packet_sha256 = ?""",
-            (
-                event.tenant_id.hex,
-                approval.packet.content.id.hex,
-                approval.packet.approval.id.hex,
-                approval.packet.approval.packet_sha256,
-            ),
-        ).fetchone()
-        if saved is None or json.loads(saved[0]) != approval.packet.model_dump(
-            mode="json"
-        ):
-            raise RuntimeError("The reviewer conflict must preserve the saved approval")
 
 
 def run_smoke(
