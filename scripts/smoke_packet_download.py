@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from datetime import UTC, timedelta
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -199,6 +200,31 @@ def change_audit_reviewer(
         )
         if updated.rowcount != 1:
             raise RuntimeError("Expected exactly one matching approval reviewer")
+
+
+def shift_audit_timestamp(
+    database: Path, approval: SyntheticPacketApprovalReceipt
+) -> None:
+    event = approval.audit_event
+    review = approval.packet.approval.review
+    original = review.reviewed_at.astimezone(UTC)
+    shifted = original + timedelta(seconds=1)
+    with edit_approval_event(database, approval) as connection:
+        updated = connection.execute(
+            """UPDATE audit_events SET occurred_at = ?
+               WHERE tenant_id = ? AND id = ? AND action = 'export_approved'
+                 AND subject_id = ? AND actor_id = ? AND occurred_at = ?""",
+            (
+                shifted.isoformat(" ", timespec="microseconds"),
+                event.tenant_id.hex,
+                event.id.hex,
+                approval.packet.content.id.hex,
+                review.reviewer_id.hex,
+                original.isoformat(" ", timespec="microseconds"),
+            ),
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("Expected exactly one matching approval timestamp")
 
 
 def run_smoke(
