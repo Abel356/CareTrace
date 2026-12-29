@@ -207,7 +207,7 @@ def shift_audit_timestamp(
 ) -> None:
     event = approval.audit_event
     review = approval.packet.approval.review
-    original = review.reviewed_at.astimezone(UTC)
+    original = review.reviewed_at.astimezone(UTC).replace(tzinfo=None)
     shifted = original + timedelta(seconds=1)
     with edit_approval_event(database, approval) as connection:
         updated = connection.execute(
