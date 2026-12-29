@@ -1,5 +1,25 @@
 # Progress
 
+## December 29, 2026
+
+- Added a fourth case to `pnpm run smoke:packet-download`. The web attachment
+  matched the CLI export before the fixture moved the approval event one
+  second forward. The digest stayed fixed, the preview hid the link and
+  the original URL returned 404 without an attachment. Reads preserved the
+  edited SQLite checksum. All eight listeners stopped and all demos were removed.
+- The first fixture check rolled back because SQLite stores UTC without a
+  timezone suffix. After correcting the format, a full database comparison
+  showed only the timestamp changed. Both guards rejected writes. Wrong
+  tenant and event IDs and a repeated edit rolled back byte for byte.
+- Local checks passed 284 Python tests, 103 web tests, all four smoke cases,
+  both builds, lint, typing, contract drift, both snapshots and key and secret
+  scans. The live PostgreSQL test was skipped locally. The upstream TestClient
+  warning persists. [Hosted CI](https://github.com/Abel356/CareTrace/actions/runs/52569964056)
+  passed both jobs with 285 Python tests including PostgreSQL and pgvector,
+  103 web tests, all four smoke cases and the production build.
+- Five commits including this handoff. The single regression reused the
+  existing download checks and supported four code checkpoints.
+
 ## December 28, 2026
 
 - Added a third disposable demo to `pnpm run smoke:packet-download`. The
