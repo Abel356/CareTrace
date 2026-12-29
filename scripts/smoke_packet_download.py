@@ -230,7 +230,10 @@ def shift_audit_timestamp(
 def run_smoke(
     database: Path,
     case: Literal[
-        "stale-evidence", "missing-approval-audit", "conflicting-audit-reviewer"
+        "stale-evidence",
+        "missing-approval-audit",
+        "conflicting-audit-reviewer",
+        "conflicting-audit-timestamp",
     ],
 ) -> None:
     receipt = SyntheticDemoReceipt.model_validate_json(
@@ -338,8 +341,10 @@ def run_smoke(
             if case != "stale-evidence":
                 if case == "missing-approval-audit":
                     remove_approval_event(database, approval)
-                else:
+                elif case == "conflicting-audit-reviewer":
                     change_audit_reviewer(database, approval)
+                else:
+                    shift_audit_timestamp(database, approval)
                 with unchanged_database(database, case):
                     current = client.get(packet_url)
                     current.raise_for_status()
@@ -388,6 +393,7 @@ if __name__ == "__main__":
         "stale-evidence",
         "missing-approval-audit",
         "conflicting-audit-reviewer",
+        "conflicting-audit-timestamp",
     ):
         with TemporaryDirectory(prefix="caretrace-packet-smoke-") as directory:
             run_smoke(Path(directory) / "demo.sqlite", case)
